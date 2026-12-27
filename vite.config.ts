@@ -9,6 +9,7 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { fileURLToPath } from "node:url";
 
 // Extra host names the dev server may answer to (for example a tunnel or a preview host).
 // Set ALLOWED_HOSTS as a comma-separated list, e.g. ALLOWED_HOSTS=dev.example.com,tunnel.example.com
@@ -32,8 +33,19 @@ export default defineConfig({
       ],
     },
     resolve: {
-      alias: [{ find: /^punycode\/$/, replacement: "punycode" }],
+  alias: [
+    { find: /^punycode\/$/, replacement: "punycode" },
+    {
+      find: /^@vladmandic\/human$/,
+      replacement: fileURLToPath(
+        new URL(
+          "./node_modules/@vladmandic/human/dist/human.esm.js",
+          import.meta.url
+        )
+      ),
     },
+  ],
+},
   },
 
   tanstackStart: {
