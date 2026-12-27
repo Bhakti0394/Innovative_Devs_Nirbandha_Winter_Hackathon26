@@ -622,7 +622,7 @@ export async function generateBiometricRegistrationOptionsHandler() {
     authenticatorSelection: {
       authenticatorAttachment: "platform", // Force device biometric
       residentKey: "preferred",
-      userVerification: "preferred",
+      userVerification: "required",
     },
     excludeCredentials: existingCreds.map((c) => ({
       id: c.credentialId,
@@ -677,7 +677,7 @@ export async function verifyBiometricRegistrationHandler(data: {
       expectedChallenge: usedChallenge,
       expectedOrigin: getExpectedOrigins(clientOrigin),
       expectedRPID: getRpId(clientOrigin),
-      requireUserVerification: false,
+      requireUserVerification: true,
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
@@ -739,7 +739,7 @@ export async function generateBiometricAuthOptionsHandler(data: {
       id: c.credentialId,
       transports: c.transports,
     })),
-    userVerification: "preferred",
+    userVerification: "required",
   });
 
   // Store challenge
@@ -808,7 +808,7 @@ export async function verifyBiometricAuthHandler(data: {
         counter: storedCred.counter,
         transports: storedCred.transports,
       },
-      requireUserVerification: false,
+      requireUserVerification: true,
     });
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);

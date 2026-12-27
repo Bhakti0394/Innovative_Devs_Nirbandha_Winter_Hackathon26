@@ -4,10 +4,12 @@ import { KeyRound, ShieldAlert, CheckCircle2, MailCheck, RotateCw } from "lucide
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/lib/auth-context";
+import { useBiometricAuth } from "@/hooks/use-biometric-auth";
 import { readSession } from "@/lib/auth.functions";
 import { FeatureIcon } from "@/components/auth-screen";
 import { AuthStage } from "@/components/auth-stage";
 import { FaceAuthCard } from "@/components/face-auth-card";
+import "@/components/auth-emerald.css";
 
 import {
   requestPasswordReset,
@@ -144,7 +146,8 @@ function LoginPage() {
   } = Route.useSearch();
   const initialRole: AccountRole = searchRole === "employer" ? "employer" : "candidate";
   const navigate = useNavigate();
-  const { user, login, register } = useAuth();
+  const { user, login, register, setAuthUser } = useAuth();
+  const passkey = useBiometricAuth();
   const requestResetFn = useServerFn(requestPasswordReset);
   const confirmResetFn = useServerFn(confirmPasswordReset);
   const requestVerificationFn = useServerFn(requestEmailVerification);
@@ -265,6 +268,30 @@ function LoginPage() {
     }
   };
 
+  // Passkey sign-in: the operating system verifies the person (face, fingerprint or PIN)
+  // and the server checks the signed response.
+  const signInWithPasskey = async () => {
+    setError("");
+    setSuccessMsg("");
+    if (!email.trim()) {
+      setError("Enter your email address, then choose passkey sign-in.");
+      document.getElementById("email")?.focus();
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const result = await passkey.authenticateWithBiometric(email.trim(), role);
+      if (!result.ok || !result.user) {
+        setError(result.error ?? "Passkey sign-in did not work. Use your password.");
+        return;
+      }
+      // The effect above redirects once the user is set.
+      setAuthUser(result.user);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const submitVerification = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
@@ -370,7 +397,7 @@ function LoginPage() {
         ? "Reset your password."
         : mode === "verify_email"
           ? "Verify your email."
-          : "Welcome back.";
+          : "Welcome back!";
   const errorId = error ? "auth-error" : undefined;
   const switchMode = (next: "login" | "register") => {
     setFaceNotice("");
@@ -459,10 +486,20 @@ function LoginPage() {
       </button>
     );
 
+  // A single portal switch keeps the first-view face panel focused.
+  // Email and registration screens retain the full account-type controls.
+  const compactFaceLogin = mode === "login" && method === "face" && faceAllowed;
   const topAction =
     mode === "register" ? (
-      <button type="button" className="auth-stage-small" onClick={() => switchMode("login")}>
+      <button type="button" className="auth-stage-small auth-stage-portal-switch" onClick={() => switchMode("login")}>
         Sign in
+      </button>
+    ) : compactFaceLogin ? (
+      <button type="button" className="auth-stage-small auth-stage-portal-switch" onClick={() => {
+        if (role === "candidate") { setRole("employer"); setMethod("email"); setFaceNotice(""); }
+        else { setRole("candidate"); }
+      }}>
+        {role === "candidate" ? <><TabEmployer /> Employer portal</> : <><TabUser /> User portal</>}
       </button>
     ) : null;
 
@@ -600,6 +637,18 @@ function LoginPage() {
               : "Sign in as employer"}
       </button>
 
+      {mode === "login" && passkey.isSupported ? (
+        <button
+          type="button"
+          className="auth-secondary-btn"
+          onClick={() => void signInWithPasskey()}
+          disabled={isSubmitting}
+        >
+          <KeyRound className="size-4" aria-hidden="true" />
+          Sign in with a passkey
+        </button>
+      ) : null}
+
       <p className="auth-note auth-note--stage">
         <FeatureIcon id="lock" size={18} />
         <span>We never ask about your disability to sign in or create a profile.</span>
@@ -607,19 +656,17 @@ function LoginPage() {
     </form>
   );
 
+  const showFace = showRoleTabs && method === "face" && faceAllowed;
   return (
-    <AuthStage heading={heading} topAction={topAction} footer={footer}>
-      {showRoleTabs ? roleTabs : null}
-      {methodTabs}
+    <AuthStage heading={heading} topAction={topAction} footer={footer} headingInContent={showFace}>
+      {!showFace && showRoleTabs ? roleTabs : null}
+      {!showFace ? methodTabs : null}
 
-      {showRoleTabs && method === "face" && faceAllowed ? (
+      {showFace ? (
         <FaceAuthCard
           key={mode + ":" + role}
           mode={mode === "register" ? "register" : "login"}
-          onExhausted={() => {
-            setFaceNotice("Face unlock is paused. Continue with email.");
-            setMethod("email");
-          }}
+          intro={<><h2 id="auth-heading" className="auth-title">{heading}</h2>{mode === "login" && faceNotice ? <p className="auth-helper" role="status">{faceNotice}</p> : null}{!compactFaceLogin ? roleTabs : null}</>}
           onUseEmail={() => setMethod("email")}
           onCreateAccount={() => {
             setRole("candidate");
@@ -627,6 +674,10 @@ function LoginPage() {
             switchMode("register");
           }}
           onSignIn={() => switchMode("login")}
+          onRegistered={() => {
+            switchMode("login");
+            setFaceNotice("Account created. Now sign in with your face.");
+          }}
         />
       ) : null}
 
