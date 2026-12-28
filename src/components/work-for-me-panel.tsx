@@ -358,7 +358,7 @@ export function AccessibilitySheetTrigger() {
               <h2 id="wfm-handsfree" className="mt-1 font-serif text-2xl font-normal leading-tight">
                 Use Nirbandha with your <em className="text-[#7DE0CF]">hands, eyes or voice.</em>
               </h2>
-              <p className="mt-1 text-xs text-[#CFE4DE]">Pick one. Only one mode runs at a time.</p>
+              <p className="mt-1 text-xs text-[#CFE4DE]">Tap a mode to turn it on or off. Only one mode runs at a time.</p>
 
               <div className="mt-4 flex gap-2">
                 {(["gesture", "eye", "voice"] as Mode[]).map((mode) => {
@@ -368,25 +368,31 @@ export function AccessibilitySheetTrigger() {
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => setStageMode(mode)}
-                      aria-pressed={stageMode === mode}
-                      className={`relative flex min-h-[176px] flex-1 min-w-0 flex-col items-center gap-2 rounded-[999px_999px_22px_22px] border p-4 box-border ${
+                      onClick={() => {
+                        setStageMode(mode);
+                        if (running) stopMode();
+                        else startMode(mode);
+                      }}
+                      aria-pressed={running}
+                      aria-label={`${running ? "Turn off" : "Turn on"} ${MODE_LABEL[mode]} control`}
+                      className={`relative flex min-h-[176px] flex-1 min-w-0 cursor-pointer touch-manipulation flex-col items-center gap-2 rounded-[999px_999px_22px_22px] border p-4 box-border transition-shadow hover:ring-2 hover:ring-[#7DE0CF]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBBF24] ${
                         running
                           ? "bg-gradient-to-b from-[#DDF7EF] to-[#7DE0CF] text-[#0A2420] border-[#7DE0CF]"
                           : "bg-white/6 text-white border-[#7DE0CF]/30"
                       }`}
                     >
                       {running && (
-                        <span className="absolute left-1/2 top-[-6px] h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-[#FBBF24] shadow-[0_0_0_5px_rgba(251,191,36,.3),0_0_18px_#FBBF24]" />
+                        <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-[-6px] h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-[#FBBF24] shadow-[0_0_0_5px_rgba(251,191,36,.3),0_0_18px_#FBBF24]" />
                       )}
                       <span
-                        className={`flex h-[68px] w-[68px] items-center justify-center rounded-full ${running ? "bg-[#0A2420]/12" : "bg-[#7DE0CF]/14"}`}
+                        aria-hidden="true"
+                        className={`pointer-events-none flex h-[68px] w-[68px] items-center justify-center rounded-full ${running ? "bg-[#0A2420]/12" : "bg-[#7DE0CF]/14"}`}
                       >
                         <Icon className="size-9" />
                       </span>
-                      <b className="font-serif text-xl font-semibold">{MODE_LABEL[mode]}</b>
+                      <b className="pointer-events-none font-serif text-xl font-semibold">{MODE_LABEL[mode]}</b>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${running ? "bg-[#0A2420] text-[#7DE0CF]" : "bg-white/10 text-[#CFE4DE]"}`}
+                        className={`pointer-events-none inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${running ? "bg-[#0A2420] text-[#7DE0CF]" : "bg-white/10 text-[#CFE4DE]"}`}
                       >
                         {running ? "On" : "Off"}
                       </span>
