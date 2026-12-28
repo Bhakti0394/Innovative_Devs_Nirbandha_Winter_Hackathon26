@@ -94,7 +94,7 @@ function FaceMesh({ landmarks }: { landmarks: { x: number; y: number }[] }) {
   return <canvas ref={ref} width={640} height={480} className="face-live-mesh" aria-hidden="true" />;
 }
 
-export function FaceAuthCard({ mode, onExhausted, onCreateAccount, onUseEmail, onSignIn, onRegistered, intro }: {
+export function FaceAuthCard({ mode, onExhausted, onCreateAccount, onUseEmail, onSignIn, onRegistered, onNotEnrolled, intro }: {
   mode: "login" | "register";
   redirect?: string | undefined;
   onExhausted?: () => void;
@@ -102,6 +102,7 @@ export function FaceAuthCard({ mode, onExhausted, onCreateAccount, onUseEmail, o
   onUseEmail?: () => void;
   onSignIn?: () => void;
   onRegistered?: () => void;
+  onNotEnrolled?: () => void;
   intro?: ReactNode;
 }) {
   const { setAuthUser } = useAuth();
@@ -128,6 +129,9 @@ export function FaceAuthCard({ mode, onExhausted, onCreateAccount, onUseEmail, o
   useEffect(() => {
     if (["error", "not-enrolled", "already-enrolled", "upgrade-required", "exhausted"].includes(scan.phase)) scanBtnRef.current?.focus();
   }, [scan.phase]);
+  useEffect(() => {
+    if (mode === "login" && scan.phase === "not-enrolled") onNotEnrolled?.();
+  }, [mode, scan.phase, onNotEnrolled]);
   useEffect(() => {
     if (!readSteps || !scan.message || !window.speechSynthesis) return;
     try {
