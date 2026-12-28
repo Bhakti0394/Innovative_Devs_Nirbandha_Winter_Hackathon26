@@ -345,6 +345,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                 usePinch ? { pinchActive: pinch.active } : {},
               );
               const handPaused = pose === "fist" || isPausedRef.current;
+              // Keep visual feedback even when the pose pauses activation.
 
               // Filter the pointer. A frozen pinch keeps its click point, so
               // the ring stays exactly where the click will land.
@@ -391,7 +392,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                 lastAnnouncedTargetRef.current = null;
                 announceControlStatus("scrolling");
                 cursorStateRef.current = {
-                  visible: !handPaused,
+                  visible: true,
                   x: cursorX,
                   y: cursorY,
                   progress: 0,
@@ -422,6 +423,12 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                   lastAnnouncedTargetRef.current = null;
                 }
 
+                // Publish the pointer before target activation so a failing control cannot hide it.
+                cursorStateRef.current = {
+                  visible: true, x: cursorX, y: cursorY, progress: 0,
+                  pinching: pinch.active, frozen: Boolean(frozenPoint),
+                  snapped: Boolean(snap), label: snap?.target.label ?? null,
+                };
                 let progress = 0;
                 let clicked = false;
 
@@ -469,7 +476,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                 announceControlStatus(effectiveStatus);
 
                 cursorStateRef.current = {
-                  visible: !handPaused,
+                  visible: true,
                   x: cursorX,
                   y: cursorY,
                   progress,
@@ -481,7 +488,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
               }
 
               // Debug overlay, throttled so it cannot dominate renders.
-              if (cfg.showDebugOverlay && now - lastDebugRef.current >= 150) {
+              if (now - lastDebugRef.current >= 150) {
                 lastDebugRef.current = now;
                 setDebugInfo({
                   handDetected: true,
@@ -523,7 +530,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
               lastAnnouncedTargetRef.current = null;
               clearCursor();
               announceControlStatus("paused");
-              if (cfg.showDebugOverlay) {
+              {
                 setDebugInfo((previous) =>
                   previous.handDetected
                     ? {
