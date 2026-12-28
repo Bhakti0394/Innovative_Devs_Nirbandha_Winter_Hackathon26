@@ -722,7 +722,7 @@ export async function registerAccountHandler(data: {
   if (safeRole === "employer" && cleanCompany.length < 2) {
     return {
       ok: false as const,
-      error: "Enter your company name. Employer accounts are reviewed before any job can go live.",
+      error: "Enter your company name.",
     };
   }
   const salt = (await crypto()).randomBytes(16).toString("hex");
@@ -776,8 +776,6 @@ export async function registerAccountHandler(data: {
         };
       }
 
-      const token = await createSession("mongo", userId, safeRole);
-      setSessionCookie(token);
       return {
         ok: true as const,
         user: {
@@ -788,7 +786,6 @@ export async function registerAccountHandler(data: {
           emailVerified: false,
           isAdmin: false,
         },
-        token,
       };
     } catch (err: unknown) {
       console.warn("MongoDB Atlas registration note (falling back to SQLite if needed):", err);
@@ -820,9 +817,7 @@ export async function registerAccountHandler(data: {
     };
   }
 
-  const token = await createSession(db, row.id, safeRole);
-  setSessionCookie(token);
-  return { ok: true as const, user: { ...publicUser(row), isAdmin: false }, token };
+  return { ok: true as const, user: { ...publicUser(row), isAdmin: false } ;
 }
 
 export async function loginAccountHandler(data: {
@@ -831,9 +826,10 @@ export async function loginAccountHandler(data: {
   role: AccountRole;
   rememberMe?: boolean | undefined;
 }) {
+  const normalizedEmail = data.email.toLowerCase().trim();
   const ip = getClientIp();
   const ipKey = `ip:${ip}`;
-  const emailKey = `email:${data.email.toLowerCase()}`;
+  const emailKey = `email:${normalizedEmail}`;
 
   if (isMongoConfigured()) {
     try {
@@ -863,7 +859,7 @@ export async function loginAccountHandler(data: {
       }
 
       const userDoc = await mongo.collection("users").findOne({
-        email: data.email.toLowerCase(),
+        email: normalizedEmail,
       });
 
       const isAdmin = isUserAdmin(userDoc);
@@ -963,7 +959,7 @@ export async function loginAccountHandler(data: {
     };
   }
 
-  const row = db.prepare("SELECT * FROM users WHERE email = ?").get(data.email) as
+  const row = db.prepare("SELECT * FROM users WHERE email = ?").get(normalizedEmail) as
     UserRow | undefined;
   const isRowAdmin = isUserAdmin(row);
   let authFailed = false;
