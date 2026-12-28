@@ -111,7 +111,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         }
         if (!res.user) return { ok: false, error: res.error };
-        setUser(res.user);
         return { ok: true, user: res.user };
       },
       logout: () => {
