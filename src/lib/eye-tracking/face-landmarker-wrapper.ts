@@ -65,28 +65,20 @@ export async function getFaceLandmarker(): Promise<
     try {
       const vision: TasksVision = await import("@mediapipe/tasks-vision");
 
-      let wasmFileset;
-      try {
-        // Match the exact installed 1.0.1 version first
-        wasmFileset = await vision.FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm",
-        );
-      } catch (e1) {
-        console.warn("WASM resolver 1.0.1 failed, trying 0.10.21 fallback:", e1);
-        wasmFileset = await vision.FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm",
-        );
-      }
+      // Keep the WASM runtime matched to the installed JS package.
+      const wasmFileset = await vision.FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm",
+      );
 
       const modelAssetPath =
         "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
       try {
-        // Try hardware-accelerated GPU delegate first
+        // Prefer CPU initialization to avoid stalled WebGL startup on integrated GPUs.
         landmarkerInstance = await vision.FaceLandmarker.createFromOptions(wasmFileset, {
           baseOptions: {
             modelAssetPath,
-            delegate: "GPU",
+            delegate: "CPU",
           },
           runningMode: "VIDEO",
           numFaces: 1,
@@ -99,14 +91,14 @@ export async function getFaceLandmarker(): Promise<
         });
       } catch (gpuError) {
         console.warn(
-          "GPU delegate initialization failed for FaceLandmarker, falling back to CPU:",
+          "CPU delegate initialization failed for FaceLandmarker, falling back to GPU:",
           gpuError,
         );
-        // Fallback to CPU delegate on unsupported GPU environments
+        // Fall back to GPU if CPU initialization fails.
         landmarkerInstance = await vision.FaceLandmarker.createFromOptions(wasmFileset, {
           baseOptions: {
             modelAssetPath,
-            delegate: "CPU",
+            delegate: "GPU",
           },
           runningMode: "VIDEO",
           numFaces: 1,
