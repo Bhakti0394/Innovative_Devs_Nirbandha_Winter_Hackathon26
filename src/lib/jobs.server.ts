@@ -644,6 +644,7 @@ export async function createJobHandler(
       return { ok: true, job };
     } catch (err) {
       console.warn("MongoDB createJob error:", err);
+      return { ok: false, error: "Could not confirm job publication in the shared database. Please check My Jobs before retrying." };
     }
   }
 
