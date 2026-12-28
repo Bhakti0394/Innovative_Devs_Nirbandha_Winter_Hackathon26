@@ -817,7 +817,7 @@ export async function registerAccountHandler(data: {
     };
   }
 
-  return { ok: true as const, user: { ...publicUser(row), isAdmin: false } ;
+  return { ok: true as const, user: { ...publicUser(row), isAdmin: false } };
 }
 
 export async function loginAccountHandler(data: {
