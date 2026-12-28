@@ -468,7 +468,7 @@ function PostJobPage() {
     [form],
   );
 
-  const pending = user?.role === "employer" && user.employerStatus !== "approved";
+  const restricted = user?.role === "employer" && user.employerStatus === "rejected";
 
   if (loadingJob) {
     return (
@@ -546,13 +546,12 @@ function PostJobPage() {
           })}
         </ol>
 
-        {pending ? (
+        {restricted ? (
           <p
             role="status"
             className="mt-5 rounded-2xl border border-warning/60 bg-warning/15 p-4 text-sm text-foreground"
           >
-            <strong>{company}</strong> is awaiting approval. You can fill in the form and save a
-            draft; publishing opens after an administrator approves the company.
+            Posting is restricted on this account. Contact support to restore access.
           </p>
         ) : null}
 

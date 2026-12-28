@@ -209,7 +209,7 @@ function LoginPage() {
   }, [user, redirect, navigate]);
 
   useEffect(() => {
-    if (mode === "register" && role === "employer") setMethod("email");
+    if (role === "employer") setMethod("email");
   }, [mode, role]);
 
   useEffect(() => {
@@ -410,12 +410,12 @@ function LoginPage() {
     mode === "register"
       ? method === "face"
         ? "Step inside."
-        : "Make it yours."
+        : role === "employer" ? "Create employer account" : "Make it yours."
       : mode === "forgot_password"
         ? "Reset your password."
         : mode === "verify_email"
           ? "Verify your email."
-          : "Welcome back!";
+          : role === "employer" ? "Employer sign in" : "Welcome back!";
   const errorId = error ? "auth-error" : undefined;
   const switchMode = (next: "login" | "register") => {
     setFaceNotice("");
@@ -433,7 +433,7 @@ function LoginPage() {
   };
 
   const showRoleTabs = mode === "login" || mode === "register";
-  const faceAllowed = !(mode === "register" && role === "employer");
+  const faceAllowed = role === "candidate";
   const methodTabs = showRoleTabs && faceAllowed ? (
     <div className="auth-method" role="group" aria-label="Sign in method">
       <button
@@ -508,7 +508,7 @@ function LoginPage() {
         className="auth-doorway-link"
         onClick={() => switchMode(mode === "register" ? "login" : "register")}
       >
-        {mode === "register" ? "I already have an account" : "New here? Create an account"}
+        {mode === "register" ? (role === "employer" ? "Already registered? Sign in as employer" : "I already have an account") : (role === "employer" ? "New employer? Create an employer account" : "New here? Create an account")}
       </button>
     );
 
@@ -619,8 +619,7 @@ function LoginPage() {
             />
           </div>
           <p className="auth-helper auth-employer-note">
-            Employer accounts are reviewed. You can prepare job drafts until your company is
-            approved.
+            Create your employer account to post and publish jobs directly. Workplace accessibility details are self-reported.
           </p>
         </div>
       )}

@@ -1,6 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
 import { useAuth } from "@/lib/auth-context";
-import type { AccountRole } from "@/lib/auth.functions";
+import { logoutAccount, type AccountRole } from "@/lib/auth.functions";
 import {
   AUTH_FEATURES,
   AuthChips,
@@ -14,6 +16,21 @@ import {
 export function PortalGate({ role, children }: { role: AccountRole; children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const returnTo = useRouterState({ select: (state) => state.location.href });
+  const logoutFn = useServerFn(logoutAccount);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState("");
+  const switchPortal = async (mode: "login" | "register") => {
+    setSwitching(true);
+    setSwitchError("");
+    try {
+      await logoutFn({ data: {} });
+      const search = new URLSearchParams({ role, redirect: returnTo, mode });
+      window.location.assign("/login?" + search.toString());
+    } catch {
+      setSwitchError("Could not sign out. Please try again.");
+      setSwitching(false);
+    }
+  };
 
   if (isLoading)
     return (
@@ -22,6 +39,17 @@ export function PortalGate({ role, children }: { role: AccountRole; children: Re
       </div>
     );
   if (user?.role === role || user?.isAdmin) return <>{children}</>;
+  if (user && user.role !== role) return (
+    <section className="mx-auto max-w-xl px-5 py-16 text-center" aria-labelledby="portal-switch-heading">
+      <h1 id="portal-switch-heading" className="text-3xl font-bold">Switch to the {role === "employer" ? "employer" : "candidate"} portal</h1>
+      <p className="mt-3 text-muted-foreground">You are currently signed in to the other portal. Sign out to use a separate {role === "employer" ? "employer" : "candidate"} account.</p>
+      <div className="mt-6 flex flex-col gap-3">
+        <button type="button" disabled={switching} className="nb-btn-primary min-h-12 rounded-full px-5 font-semibold" onClick={() => void switchPortal("login")}>Sign out and sign in as {role}</button>
+        <button type="button" disabled={switching} className="min-h-12 rounded-full border border-border px-5 font-semibold" onClick={() => void switchPortal("register")}>Sign out and create {role} account</button>
+      </div>
+      {switchError && <p role="alert" className="mt-3 text-destructive">{switchError}</p>}
+    </section>
+  );
 
   const eyebrow = role === "employer" ? "EMPLOYER PORTAL" : "CANDIDATE PORTAL";
   const primaryLabel =
@@ -32,8 +60,9 @@ export function PortalGate({ role, children }: { role: AccountRole; children: Re
       is <em>waiting.</em>
     </>
   );
-  const lead =
-    "Sign in or create a profile to see your matches, saved jobs and applications. We will bring you straight back here.";
+  const lead = role === "employer"
+    ? "Sign in or create an employer profile to post jobs, manage applications and answer accessibility questions."
+    : "Sign in or create a profile to see your matches, saved jobs and applications. We will bring you straight back here.";
 
   return (
     <div className="auth-page auth-gate" data-auth-page="true" data-auth-gate="true">

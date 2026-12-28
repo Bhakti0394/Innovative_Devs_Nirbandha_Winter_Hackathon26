@@ -127,7 +127,7 @@ describe("Employer Job Posting & Applications (Part 1)", () => {
       expect(res.ok).toBe(false);
     });
 
-    it("blocks a pending employer from creating, editing and publishing jobs", async () => {
+    it("lets a new employer create, edit, and publish without approval", async () => {
       const email = `emp_pending_${Date.now()}@company.org`;
       const reg = await registerAccountHandler({
         fullName: "Pending Employer",
@@ -142,7 +142,7 @@ describe("Employer Job Posting & Applications (Part 1)", () => {
         {
           title: "Pending Role",
           company: "Pending Co",
-          description: "A pending company must not be able to post jobs.",
+          description: "A new company can post this role without manual approval.",
           location: "Pune",
           workMode: "Remote",
           employmentType: "Full-time",
@@ -154,16 +154,14 @@ describe("Employer Job Posting & Applications (Part 1)", () => {
         },
         reg.token,
       );
-      expect(created.ok).toBe(false);
-      if (!created.ok) expect(created.error).toMatch(/awaiting company verification/i);
-
-      const updated = await updateJobHandler({ jobId: "any-job", title: "Edited" }, reg.token);
-      expect(updated.ok).toBe(false);
-      if (!updated.ok) expect(updated.error).toMatch(/awaiting company verification/i);
-
-      const published = await publishJobHandler({ jobId: "any-job" }, reg.token);
-      expect(published.ok).toBe(false);
-      if (!published.ok) expect(published.error).toMatch(/awaiting company verification/i);
+      if (!created.ok) throw new Error(created.error);
+      const jobId = created.job.id;
+      expect((await updateJobHandler({ jobId, title: "Edited role" }, reg.token)).ok).toBe(true);
+      expect((await publishJobHandler({ jobId }, reg.token)).ok).toBe(true);
+      expect((await listPublicJobsHandler()).jobs.some((job) => job.id === jobId)).toBe(true);
+      expect((await getPublicJobHandler(jobId)).job?.id).toBe(jobId);
+      expect((await closeJobHandler({ jobId }, reg.token)).ok).toBe(true);
+      expect((await getPublicJobHandler(jobId)).ok).toBe(false);
     });
 
     it("blocks a rejected employer from creating, editing and publishing jobs", async () => {
@@ -207,7 +205,7 @@ describe("Employer Job Posting & Applications (Part 1)", () => {
       if (!published.ok) expect(published.error).toMatch(/not approved/i);
     });
 
-    it("hides live jobs of a company that is no longer approved", async () => {
+    it("hides live jobs only when the employer is explicitly rejected", async () => {
       const email = `emp_live_${Date.now()}@company.org`;
       const reg = await registerAccountHandler({
         fullName: "Live Employer",
@@ -242,7 +240,9 @@ describe("Employer Job Posting & Applications (Part 1)", () => {
       expect((await listPublicJobsHandler()).jobs.some((j) => j.id === jobId)).toBe(true);
       expect((await getPublicJobHandler(jobId)).job?.id).toBe(jobId);
 
-      for (const status of ["pending", "rejected"] as const) {
+      db.prepare("UPDATE users SET employer_status = 'pending' WHERE email = ?").run(email);
+      expect((await listPublicJobsHandler()).jobs.some((j) => j.id === jobId)).toBe(true);
+      for (const status of ["rejected"] as const) {
         db.prepare("UPDATE users SET employer_status = ? WHERE email = ?").run(status, email);
         expect((await listPublicJobsHandler()).jobs.some((j) => j.id === jobId)).toBe(false);
         const lookup = await getPublicJobHandler(jobId);

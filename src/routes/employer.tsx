@@ -45,7 +45,6 @@ import { EmployerAccessDashboard } from "@/components/employer-access-dashboard"
 import { ApplicationPageScan } from "@/components/application-page-scan";
 import { PortalGate } from "@/components/portal-gate";
 import { useAuth } from "@/lib/auth-context";
-import { listEmployerAccounts, setEmployerStatus } from "@/lib/jobs.functions";
 
 export const Route = createFileRoute("/employer")({
   head: () => ({
@@ -89,107 +88,6 @@ const STATUS_COLORS: Record<JobStatus, string> = {
   closed: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
 };
 
-type PendingEmployer = {
-  id: string;
-  fullName: string;
-  email: string;
-  companyName: string;
-  employerStatus: "pending" | "approved" | "rejected";
-  createdAt: string;
-};
-
-function EmployerApprovals() {
-  const [employers, setEmployers] = useState<PendingEmployer[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const result = await listEmployerAccounts({ data: undefined });
-      if (result.ok && "employers" in result) {
-        setEmployers(result.employers as PendingEmployer[]);
-      }
-    } catch (err) {
-      console.warn("Failed to load employer accounts:", err);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const decide = async (employerId: string, status: "approved" | "rejected") => {
-    setBusyId(employerId);
-    try {
-      const result = await setEmployerStatus({ data: { employerId, status } });
-      if (result.ok) {
-        toast.success(status === "approved" ? "Employer approved" : "Employer rejected");
-        void load();
-      } else {
-        toast.error(result.error);
-      }
-    } catch {
-      toast.error("Failed to update this employer.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  if (!employers.length) return null;
-
-  return (
-    <section aria-labelledby="approvals-heading" className="mt-8 surface-card p-5">
-      <h2 id="approvals-heading" className="text-2xl font-bold">
-        Employer company verification
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        New employer accounts stay pending until an administrator confirms the company. Pending
-        employers can write drafts but cannot publish jobs, so no applications are collected.
-      </p>
-      <ul className="mt-4 space-y-3">
-        {employers.map((e) => (
-          <li
-            key={e.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"
-          >
-            <div>
-              <p className="font-semibold">{e.companyName || "Company not supplied"}</p>
-              <p className="text-sm text-muted-foreground">
-                {e.fullName} • {e.email}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="capitalize">
-                {e.employerStatus}
-              </Badge>
-              {e.employerStatus !== "approved" ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busyId === e.id}
-                  onClick={() => decide(e.id, "approved")}
-                >
-                  Approve
-                </Button>
-              ) : null}
-              {e.employerStatus !== "rejected" ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === e.id}
-                  onClick={() => decide(e.id, "rejected")}
-                >
-                  Reject
-                </Button>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 function EmployerPage() {
   const { user } = useAuth();
   const [form, setForm] = useState(EMPTY);
@@ -200,7 +98,7 @@ function EmployerPage() {
   const [applicantSearch, setApplicantSearch] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const employerBlocked =
-    user?.role === "employer" && !user.isAdmin && user.employerStatus !== "approved";
+    user?.role === "employer" && !user.isAdmin && user.employerStatus === "rejected";
 
   // Server-backed state
   const [myJobs, setMyJobs] = useState<EmployerJob[]>([]);
@@ -405,25 +303,19 @@ function EmployerPage() {
         "inclusive" on its own.
       </p>
 
-      {user?.role === "employer" && user.employerStatus !== "approved" ? (
+      {employerBlocked ? (
         <div
           role="status"
           className="mt-6 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200"
         >
           <p className="font-semibold">
-            {user.employerStatus === "rejected"
-              ? "Company verification rejected"
-              : "Company verification pending"}
+            Employer account restricted
           </p>
           <p className="mt-1">
-            {user.employerStatus === "rejected"
-              ? `A Nirbandha administrator did not approve ${user.companyName || "your company"}. Jobs cannot be created, edited or published until support reviews the company.`
-              : `A Nirbandha administrator must approve ${user.companyName || "your company"} before you can create, edit or publish a job.`}
+            Contact support to restore posting permissions for this account.
           </p>
         </div>
       ) : null}
-
-      {user?.isAdmin ? <EmployerApprovals /> : null}
 
       <EmployerAccessDashboard />
 
@@ -434,8 +326,7 @@ function EmployerPage() {
           </h2>
           {employerBlocked ? (
             <p className="surface-card mt-4 p-5 text-sm text-muted-foreground">
-              Job posts unlock once your company is verified. You can still review your applicants
-              and update your account details.
+              Posting is restricted on this account. Contact support to restore access.
             </p>
           ) : (
             <form className="mt-4 space-y-5" onSubmit={handleSubmit}>

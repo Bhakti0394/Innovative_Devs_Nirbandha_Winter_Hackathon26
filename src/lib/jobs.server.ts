@@ -577,22 +577,14 @@ function sanitizeApplicationForEmployer(app: StoredApplication): StoredApplicati
 // Handlers
 // ---------------------------------------------------------------------------
 
-/**
- * Jobs may only be written by an approved employer (admins bypass the review).
- * The same gate covers creating, editing and publishing so a pending or
- * rejected company cannot collect applications through any path.
- */
 function employerWriteBlock(user: {
   role: AccountRole | string;
   isAdmin: boolean;
   employerStatus?: EmployerStatus;
 }): string | null {
   if (user.role !== "employer" || user.isAdmin) return null;
-  if (user.employerStatus === "approved") return null;
-  if (user.employerStatus === "rejected") {
-    return "Your employer account was not approved. Nirbandha support must review the company before you can create, edit or publish jobs.";
-  }
-  return "Your employer account is awaiting company verification. A Nirbandha administrator must approve the company before you can create, edit or publish jobs.";
+  if (user.employerStatus === "rejected") return "Your employer account was not approved and is restricted. Contact support to restore job posting.";
+  return null;
 }
 
 export async function createJobHandler(
@@ -873,8 +865,7 @@ export async function publishJobHandler(
 ): Promise<{ ok: true; job: EmployerJob } | { ok: false; error: string }> {
   const user = await getSessionUser(explicitToken);
   if (!user) return { ok: false, error: "Please sign in." };
-  // Jobs must not collect resumes and accommodation requests until an Nirbandha
-  // administrator has checked that the company is a real employer.
+  // Explicitly restricted accounts remain blocked.
   const blockedFromPublishing = employerWriteBlock(user);
   if (blockedFromPublishing) return { ok: false, error: blockedFromPublishing };
   return updateJobHandler({ jobId: data.jobId, status: "published" }, explicitToken);
@@ -1000,7 +991,7 @@ export async function listMyJobsHandler(explicitToken?: string): Promise<{
       const mongo = await getMongoDb();
       const docs = await mongo
         .collection("employer_jobs")
-        .find({ employerId: user.id })
+        .find({ employerId: user.id, id: { $not: /^demo-/ } })
         .sort({ updatedAt: -1 })
         .toArray();
       const jobs = docs.map((d) => docToEmployerJob(d as Record<string, unknown>));
@@ -1017,7 +1008,7 @@ export async function listMyJobsHandler(explicitToken?: string): Promise<{
   await ensureSqliteTables();
   const db = await getDatabase();
   const rows = db
-    .prepare("SELECT * FROM employer_jobs WHERE employer_id = ? ORDER BY updated_at DESC")
+    .prepare("SELECT * FROM employer_jobs WHERE employer_id = ? AND id NOT LIKE 'demo-%' ORDER BY updated_at DESC")
     .all(user.id) as Record<string, unknown>[];
   const counts = await openQuestionCounts(user.id);
   return {
@@ -1226,19 +1217,17 @@ export async function listPublicJobsHandler(): Promise<{
   ok: true;
   jobs: EmployerJob[];
 }> {
-  // Demo employers are only inserted when there is no employer data at all.
-  const { ensureDemoEmployersSeeded } = await import("./demo-seed.server");
-  await ensureDemoEmployersSeeded();
+  // Public discovery includes real employer posts only; demo seeding is explicit.
   if (isMongoConfigured()) {
     try {
       const mongo = await getMongoDb();
       const docs = await mongo
         .collection("employer_jobs")
-        .find({ status: "published" })
+        .find({ status: "published", id: { $not: /^demo-/ } })
         .sort({ createdAt: -1 })
         .limit(200)
         .toArray();
-      const approved = await approvedEmployerIdsForMongo(mongo);
+      const approved = await eligibleEmployerIdsForMongo(mongo);
       const jobs = docs
         .filter((d) => approved.has(String(d["employerId"])))
         .map((d) => docToEmployerJob(d as Record<string, unknown>));
@@ -1255,7 +1244,7 @@ export async function listPublicJobsHandler(): Promise<{
     .prepare(
       `SELECT j.* FROM employer_jobs j
        JOIN users u ON CAST(u.id AS TEXT) = j.employer_id
-       WHERE j.status = 'published' AND u.employer_status = 'approved'
+       WHERE j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%'
        ORDER BY j.created_at DESC LIMIT 200`,
     )
     .all() as Record<string, unknown>[];
@@ -1266,6 +1255,7 @@ export async function getPublicJobHandler(jobId: string): Promise<{
   ok: boolean;
   job: Job | null;
 }> {
+  if (jobId.startsWith("demo-")) return { ok: false, job: null };
   if (isMongoConfigured()) {
     try {
       const mongo = await getMongoDb();
@@ -1274,7 +1264,7 @@ export async function getPublicJobHandler(jobId: string): Promise<{
         status: "published",
       });
       if (doc) {
-        const approved = await approvedEmployerIdsForMongo(mongo);
+        const approved = await eligibleEmployerIdsForMongo(mongo);
         if (!approved.has(String(doc["employerId"]))) return { ok: false, job: null };
         const [decorated] = await decoratePublicJobs([
           docToEmployerJob(doc as Record<string, unknown>),
@@ -1294,7 +1284,7 @@ export async function getPublicJobHandler(jobId: string): Promise<{
     .prepare(
       `SELECT j.* FROM employer_jobs j
        JOIN users u ON CAST(u.id AS TEXT) = j.employer_id
-       WHERE j.id = ? AND j.status = 'published' AND u.employer_status = 'approved'`,
+       WHERE j.id = ? AND j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%'`,
     )
     .get(jobId) as Record<string, unknown> | undefined;
   if (!row) return { ok: false, job: null };
@@ -1303,16 +1293,14 @@ export async function getPublicJobHandler(jobId: string): Promise<{
 }
 
 /**
- * Ids of employer accounts an administrator has approved. Only approved
- * companies may keep jobs live, so an account that is pending or rejected
- * stops appearing in public listings and direct listing links.
+ * Self-service posting is available without approval. Rejected accounts cannot keep jobs live.
  */
-async function approvedEmployerIdsForMongo(
+async function eligibleEmployerIdsForMongo(
   mongo: Awaited<ReturnType<typeof getMongoDb>>,
 ): Promise<Set<string>> {
   const docs = await mongo
     .collection("users")
-    .find({ $or: [{ employer_status: "approved" }, { employerStatus: "approved" }] })
+    .find({ employer_status: { $ne: "rejected" }, employerStatus: { $ne: "rejected" } })
     .project({ _id: 1, id: 1 })
     .limit(5000)
     .toArray();
@@ -1449,7 +1437,7 @@ export async function applyToJobHandler(
         id: parsed.jobId,
         status: "published",
       });
-      if (!jobDoc || !(await approvedEmployerIdsForMongo(mongo)).has(String(jobDoc["employerId"]))) {
+      if (parsed.jobId.startsWith("demo-") || !jobDoc || !(await eligibleEmployerIdsForMongo(mongo)).has(String(jobDoc["employerId"]))) {
         return { ok: false, error: "This job is no longer open for applications." };
       }
 
@@ -1460,7 +1448,7 @@ export async function applyToJobHandler(
       );
       // Recheck after asynchronous matching so a concurrent close is not ignored.
       const currentJob = await mongo.collection("employer_jobs").findOne({ id: parsed.jobId, status: "published" });
-      if (!currentJob || !(await approvedEmployerIdsForMongo(mongo)).has(String(currentJob["employerId"]))) {
+      if (!currentJob || !(await eligibleEmployerIdsForMongo(mongo)).has(String(currentJob["employerId"]))) {
         return { ok: false, error: "This job is no longer open for applications." };
       }
       await mongo.collection("job_applications").insertOne({ ...app, jobTitle: String(jobDoc["title"]), company: String(jobDoc["company"]), city: String(jobDoc["location"] || ""), workMode: String(jobDoc["workMode"] || "") });
@@ -1481,7 +1469,7 @@ export async function applyToJobHandler(
   const db = await getDatabase();
 
   const jobRow = db
-    .prepare("SELECT j.* FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND u.employer_status = 'approved'")
+    .prepare("SELECT j.* FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%'")
     .get(parsed.jobId) as Record<string, unknown> | undefined;
   if (!jobRow) {
     return { ok: false, error: "This job is no longer open for applications." };
@@ -1502,7 +1490,7 @@ export async function applyToJobHandler(
      (id, job_id, candidate_id, candidate_name, candidate_email, resume_name, resume_text,
       cover_letter, accommodations, accommodation_note, share_accommodations, match_score, status, created_at, updated_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-     WHERE EXISTS (SELECT 1 FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND u.employer_status = 'approved')
+     WHERE EXISTS (SELECT 1 FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%')
        AND NOT EXISTS (SELECT 1 FROM job_applications WHERE job_id = ? AND candidate_id = ?)`,
   ).run(
     app.id,
