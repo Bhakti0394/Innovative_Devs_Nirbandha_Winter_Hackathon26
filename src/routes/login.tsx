@@ -265,6 +265,12 @@ function LoginPage() {
         // ignore
       }
 
+      if (mode === "register") {
+        setPassword("");
+        setMode("login");
+        setSuccessMsg("Account created successfully. Please sign in with your email and password.");
+        return;
+      }
       if (redirect && isSafeReturnTo(redirect)) {
         window.location.assign(redirect);
         return;
@@ -273,9 +279,7 @@ function LoginPage() {
         to:
           result.user.role === "employer"
             ? "/employer"
-            : mode === "register"
-              ? "/welcome"
-              : "/dashboard",
+            : "/dashboard",
       });
     } catch (requestError) {
       setError(
