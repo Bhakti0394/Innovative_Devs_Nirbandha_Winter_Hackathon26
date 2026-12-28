@@ -308,6 +308,12 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
               if (!restStartRef.current) restStartRef.current = now;
 
               const indexTip = landmarks[8]!;
+              // Publish real landmark coordinates independently of snapping and gesture classification.
+              if (Number.isFinite(indexTip.x) && Number.isFinite(indexTip.y)) {
+                cursorStateRef.current = { ...EMPTY_CURSOR, visible: true,
+                  x: Math.max(22, Math.min(window.innerWidth - 22, (1 - indexTip.x) * window.innerWidth)),
+                  y: Math.max(22, Math.min(window.innerHeight - 22, indexTip.y * window.innerHeight)) };
+              }
               const thumbTip = landmarks[4]!;
               const index2Tip = landmarks[12]!;
 
