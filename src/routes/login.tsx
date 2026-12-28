@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, ShieldAlert, CheckCircle2, MailCheck, RotateCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/lib/auth-context";
 import { useBiometricAuth } from "@/hooks/use-biometric-auth";
@@ -9,13 +9,6 @@ import { readSession } from "@/lib/auth.functions";
 import { FeatureIcon } from "@/components/auth-screen";
 import { AuthStage } from "@/components/auth-stage";
 import { FaceAuthCard } from "@/components/face-auth-card";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import "@/components/auth-emerald.css";
 
 import {
@@ -178,7 +171,24 @@ function LoginPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [method, setMethod] = useState<"face" | "email">(initialRole === "employer" ? "email" : "face");
   const [faceNotice, setFaceNotice] = useState("");
-  const [faceSignupComplete, setFaceSignupComplete] = useState(false);
+  const [faceDialog, setFaceDialog] = useState<"registered" | "not-enrolled" | null>(null);
+  const faceDialogRef = useRef<HTMLDialogElement>(null);
+  const showMissingFaceEnrollment = useCallback(() => setFaceDialog("not-enrolled"), []);
+
+  useEffect(() => {
+    const dialog = faceDialogRef.current;
+    if (!dialog) return;
+    if (faceDialog !== null && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector<HTMLButtonElement>("[data-face-dialog-confirm]")?.focus();
+    } else if (faceDialog === null && dialog.open) {
+      dialog.close();
+      const frame = window.requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>("[data-face-card] .face-scan-btn")?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [faceDialog]);
 
   // Keep role and mode in sync with the URL search params.
   useEffect(() => {
@@ -415,7 +425,7 @@ function LoginPage() {
   };
 
   const confirmFaceSignup = () => {
-    setFaceSignupComplete(false);
+    setFaceDialog(null);
     setRole("candidate");
     setMethod("face");
     switchMode("login");
@@ -690,41 +700,61 @@ function LoginPage() {
             switchMode("register");
           }}
           onSignIn={() => switchMode("login")}
-          onRegistered={() => setFaceSignupComplete(true)}
+          onRegistered={() => setFaceDialog("registered")}
+          onNotEnrolled={showMissingFaceEnrollment}
         />
       ) : null}
 
-      <AlertDialog
-        open={faceSignupComplete}
-        onOpenChange={(open) => { if (!open) confirmFaceSignup(); }}
+      <dialog
+        ref={faceDialogRef}
+        aria-labelledby="face-flow-dialog-title"
+        aria-describedby="face-flow-dialog-description"
+        className="fixed inset-0 m-auto max-h-[90dvh] w-[92vw] max-w-md overflow-y-auto rounded-3xl border border-[#65c6ac] bg-[#082b2c] p-6 text-[#f5fffc] shadow-[0_0_45px_#28ddba33] backdrop:bg-black/80 sm:p-8"
+        onCancel={(event) => {
+          event.preventDefault();
+          if (faceDialog === "registered") confirmFaceSignup();
+          else setFaceDialog(null);
+        }}
       >
-        <AlertDialogContent
-          className="w-[92vw] max-w-md gap-5 rounded-3xl border border-[#65c6ac] bg-[#082b2c] p-6 text-[#f5fffc] shadow-[0_0_45px_#28ddba33] sm:p-8"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            document.getElementById("face-signup-confirm")?.focus();
-          }}
-          onCloseAutoFocus={(event) => event.preventDefault()}
-        >
+        <div className="flex flex-col gap-5">
           <div className="mx-auto grid size-16 place-items-center rounded-full border border-[#75e7c4] bg-[#104a42] text-[#a5fbd7]" aria-hidden="true">
-            <CheckCircle2 className="size-9" />
+            {faceDialog === "registered" ? <CheckCircle2 className="size-9" /> : <ShieldAlert className="size-9" />}
           </div>
-          <AlertDialogTitle className="text-center text-2xl font-bold">
-            Account created successfully!
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-center text-base leading-relaxed text-[#d5eee8]">
-            Your face is registered on this device. To enter your profile, sign in again using your face.
-            Select OK, then choose Use my face on the sign-in screen.
-          </AlertDialogDescription>
-          <AlertDialogAction
-            id="face-signup-confirm"
+          <h2 id="face-flow-dialog-title" className="text-center text-2xl font-bold">
+            {faceDialog === "registered" ? "Account created successfully!" : "Set up Face unlock first"}
+          </h2>
+          <p id="face-flow-dialog-description" className="text-center text-base leading-relaxed text-[#d5eee8]">
+            {faceDialog === "registered"
+              ? "Your face is registered on this device. Select OK, then use your face again to sign in."
+              : "No Face unlock is registered on this device. If you are new to Nirbandha, create an account and register your face first. Already have an account? Sign in with email to set up Face unlock on this device."}
+          </p>
+          <button
+            data-face-dialog-confirm
             type="button"
-            className="min-h-12 w-full rounded-full bg-gradient-to-r from-[#36e1c4] to-[#d5f99a] text-base font-bold text-[#052b27] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d5f99a]"
+            onClick={() => {
+              if (faceDialog === "registered") confirmFaceSignup();
+              else {
+                setFaceDialog(null);
+                setRole("candidate");
+                setMethod("face");
+                switchMode("register");
+              }
+            }}
+            className="min-h-12 w-full rounded-full bg-gradient-to-r from-[#36e1c4] to-[#d5f99a] px-4 py-3 text-base font-bold text-[#052b27] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d5f99a]"
           >
-            OK, sign in
-          </AlertDialogAction>
-        </AlertDialogContent>
-      </AlertDialog>
+            {faceDialog === "registered" ? "OK, sign in" : "OK, sign up"}
+          </button>
+          {faceDialog === "not-enrolled" && (
+            <button
+              type="button"
+              className="min-h-12 w-full rounded-full border border-[#65c6ac] px-4 py-3 font-semibold text-[#f5fffc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d5f99a]"
+              onClick={() => { setFaceDialog(null); setMethod("email"); }}
+            >
+              Use email instead
+            </button>
+          )}
+        </div>
+      </dialog>
 
       {showRoleTabs && (method === "email" || !faceAllowed) ? emailForm : null}
 
