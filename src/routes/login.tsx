@@ -9,6 +9,13 @@ import { readSession } from "@/lib/auth.functions";
 import { FeatureIcon } from "@/components/auth-screen";
 import { AuthStage } from "@/components/auth-stage";
 import { FaceAuthCard } from "@/components/face-auth-card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import "@/components/auth-emerald.css";
 
 import {
@@ -171,6 +178,7 @@ function LoginPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [method, setMethod] = useState<"face" | "email">(initialRole === "employer" ? "email" : "face");
   const [faceNotice, setFaceNotice] = useState("");
+  const [faceSignupComplete, setFaceSignupComplete] = useState(false);
 
   // Keep role and mode in sync with the URL search params.
   useEffect(() => {
@@ -404,6 +412,14 @@ function LoginPage() {
     setMode(next);
     setError("");
     setSuccessMsg("");
+  };
+
+  const confirmFaceSignup = () => {
+    setFaceSignupComplete(false);
+    setRole("candidate");
+    setMethod("face");
+    switchMode("login");
+    setFaceNotice("Account created. Now sign in with your face.");
   };
 
   const showRoleTabs = mode === "login" || mode === "register";
@@ -674,12 +690,41 @@ function LoginPage() {
             switchMode("register");
           }}
           onSignIn={() => switchMode("login")}
-          onRegistered={() => {
-            switchMode("login");
-            setFaceNotice("Account created. Now sign in with your face.");
-          }}
+          onRegistered={() => setFaceSignupComplete(true)}
         />
       ) : null}
+
+      <AlertDialog
+        open={faceSignupComplete}
+        onOpenChange={(open) => { if (!open) confirmFaceSignup(); }}
+      >
+        <AlertDialogContent
+          className="w-[92vw] max-w-md gap-5 rounded-3xl border border-[#65c6ac] bg-[#082b2c] p-6 text-[#f5fffc] shadow-[0_0_45px_#28ddba33] sm:p-8"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            document.getElementById("face-signup-confirm")?.focus();
+          }}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
+          <div className="mx-auto grid size-16 place-items-center rounded-full border border-[#75e7c4] bg-[#104a42] text-[#a5fbd7]" aria-hidden="true">
+            <CheckCircle2 className="size-9" />
+          </div>
+          <AlertDialogTitle className="text-center text-2xl font-bold">
+            Account created successfully!
+          </AlertDialogTitle>
+          <AlertDialogDescription className="text-center text-base leading-relaxed text-[#d5eee8]">
+            Your face is registered on this device. To enter your profile, sign in again using your face.
+            Select OK, then choose Use my face on the sign-in screen.
+          </AlertDialogDescription>
+          <AlertDialogAction
+            id="face-signup-confirm"
+            type="button"
+            className="min-h-12 w-full rounded-full bg-gradient-to-r from-[#36e1c4] to-[#d5f99a] text-base font-bold text-[#052b27] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d5f99a]"
+          >
+            OK, sign in
+          </AlertDialogAction>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {showRoleTabs && (method === "email" || !faceAllowed) ? emailForm : null}
 
