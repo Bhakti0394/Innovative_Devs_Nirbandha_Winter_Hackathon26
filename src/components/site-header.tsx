@@ -85,7 +85,7 @@ export function NirbandhaLogo({ className = "size-8 sm:size-9" }: { className?: 
 }
 
 export function SiteHeader() {
-  const { savedJobs, theme, setTheme, highContrast, setHighContrast } = useAppState();
+  const { savedJobs } = useAppState();
   const { user, isLoading, logout } = useAuth();
   const isEmployer = user?.role === "employer" || (user?.isAdmin ?? false);
   const accountInitial = user?.fullName ? user.fullName.charAt(0).toUpperCase() : "U";
@@ -132,26 +132,6 @@ export function SiteHeader() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [isEmployer, user?.id]);
-  const themeChoices = [
-    {
-      id: "light",
-      label: "Light",
-      active: theme === "light" && !highContrast,
-      apply: () => {
-        setHighContrast(false);
-        setTheme("light");
-      },
-    },
-    {
-      id: "dark",
-      label: "Dark",
-      active: theme === "dark" && !highContrast,
-      apply: () => {
-        setHighContrast(false);
-        setTheme("dark");
-      },
-    },
-  ];
 
   return (
     <>
@@ -165,7 +145,7 @@ export function SiteHeader() {
         data-site-header="true"
         className="sticky top-0 z-40 w-full border-b border-border bg-background/90 backdrop-blur-md transition-colors"
       >
-        <div className="mx-auto flex min-h-16 max-w-[1400px] flex-wrap items-center justify-between gap-x-2 gap-y-2 px-3 py-2 sm:gap-4 sm:px-6 sm:py-2.5 lg:px-8">
+        <div className="mx-auto flex min-h-16 max-w-[1800px] flex-nowrap items-center justify-between gap-2 px-3 py-2 xl:gap-3 xl:px-5">
           {/* Left: Brand Identity */}
           <div className="flex min-w-0 shrink-0 items-center gap-3 sm:gap-4">
             <Link
@@ -176,10 +156,10 @@ export function SiteHeader() {
               <NirbandhaLogo />
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-serif text-xl font-bold tracking-tight text-foreground leading-none sm:text-2xl">
+                  <span className="font-serif text-xl font-bold tracking-tight text-foreground leading-none hidden sm:inline">
                     Nirbandha
                   </span>
-                  <span className="hidden 2xl:inline-block rounded-full bg-[#7BD3C2]/30 px-2 py-0.5 text-[10px] font-semibold text-foreground border border-[#7BD3C2]/50">
+                  <span className="hidden rounded-full bg-[#7BD3C2]/30 px-2 py-0.5 text-[10px] font-semibold text-foreground border border-[#7BD3C2]/50">
                     Disability-First
                   </span>
                 </div>
@@ -190,10 +170,10 @@ export function SiteHeader() {
             </Link>
           </div>
 
-          {/* Center: Desktop Navigation Bar (wraps to its own row when space is tight) */}
+          {/* Center: Single-row desktop navigation; drawer on smaller screens */}
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex min-w-max flex-1 flex-wrap items-center justify-center gap-0.5"
+            className="hidden xl:flex min-w-max flex-1 flex-nowrap items-center justify-center gap-0.5"
           >
             {navItems.map((item) => {
               const active = pathname === item.to || (item.to === "/dashboard" && pathname === "/");
@@ -230,7 +210,7 @@ export function SiteHeader() {
           </nav>
 
           {/* Right: Actions, Accessibility, & User Menu */}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2 lg:pl-2">
+          <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5">
             {/* How it works: the 4-step story in one short panel */}
             <HowItWorksButton />
 
@@ -239,46 +219,13 @@ export function SiteHeader() {
               <AccessibilitySheetTrigger />
             </span>
 
-            {/* Post a Job Shortcut for Employers */}
-            <Link
-              to="/employer"
-              className="hidden 2xl:inline-flex h-9 items-center gap-1.5 rounded-full border border-foreground/70 bg-card px-2.5 text-[13px] font-semibold leading-none text-foreground shadow-[1px_1.5px_0px_rgba(20,24,23,0.25)] transition-all hover:bg-secondary hover:-translate-y-0.5 whitespace-nowrap shrink-0"
-              title="Employer Portal & Job Posting"
-            >
-              <Building2 className="size-4 text-muted-foreground" aria-hidden="true" />
-              <span>Post a job</span>
-            </Link>
-
-            {/* Colour theme choices */}
-            <div
-              role="group"
-              aria-label="Colour theme"
-              className="hidden items-center gap-0.5 sm:flex shrink-0"
-            >
-              {themeChoices.map((choice) => (
-                <button
-                  key={choice.id}
-                  type="button"
-                  onClick={choice.apply}
-                  aria-pressed={choice.active}
-                  className={`inline-flex min-h-[48px] items-center rounded-full px-3 text-sm font-medium leading-none transition-colors whitespace-nowrap ${
-                    choice.active
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  }`}
-                >
-                  {choice.label}
-                </button>
-              ))}
-            </div>
-
             {/* User Profile Dropdown or Sign In */}
             {!isLoading &&
               (user ? (
                 <>
                   <span
                     data-role-tag="true"
-                    className="hidden shrink-0 items-center rounded-full border border-brand/40 bg-brand-soft px-2.5 py-2 text-[10px] font-bold uppercase tracking-[0.12em] leading-none text-brand-ink sm:inline-flex"
+                    className="hidden shrink-0 items-center rounded-full border border-brand/40 bg-brand-soft px-2.5 py-2 text-[10px] font-bold uppercase tracking-[0.12em] leading-none text-brand-ink 2xl:inline-flex"
                   >
                     {user.role === "employer" ? "Employer" : user.isAdmin ? "Admin" : "Job seeker"}
                   </span>
@@ -295,7 +242,7 @@ export function SiteHeader() {
                         >
                           {accountInitial}
                         </span>
-                        <span className="max-w-[90px] sm:max-w-[120px] truncate">
+                        <span className="hidden xl:block max-w-[90px] truncate">
                           {accountName}
                         </span>
                         <ChevronDown className="size-3 text-muted-foreground" />
@@ -429,7 +376,7 @@ export function SiteHeader() {
               ))}
 
             {/* Adaptive / Mobile Navigation Drawer Trigger */}
-            <div className="shrink-0 lg:hidden">
+            <div className="shrink-0 xl:hidden">
               <Sheet>
                 <SheetTrigger asChild>
                   <button
