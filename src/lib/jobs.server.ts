@@ -1229,7 +1229,7 @@ export async function listPublicJobsHandler(): Promise<{
         .toArray();
       const approved = await eligibleEmployerIdsForMongo(mongo);
       const jobs = docs
-        .filter((d) => approved.has(String(d["employerId"])))
+        .filter((d) => approved.has(String(d["employerId"] ?? d["employer_id"])))
         .map((d) => docToEmployerJob(d as Record<string, unknown>));
       return { ok: true, jobs: await decoratePublicJobs(jobs) };
     } catch (err) {
@@ -1244,7 +1244,7 @@ export async function listPublicJobsHandler(): Promise<{
     .prepare(
       `SELECT j.* FROM employer_jobs j
        JOIN users u ON CAST(u.id AS TEXT) = j.employer_id
-       WHERE j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%'
+       WHERE j.status = 'published' AND COALESCE(u.employer_status, 'pending') <> 'rejected' AND j.id NOT LIKE 'demo-%'
        ORDER BY j.created_at DESC LIMIT 200`,
     )
     .all() as Record<string, unknown>[];
@@ -1265,7 +1265,7 @@ export async function getPublicJobHandler(jobId: string): Promise<{
       });
       if (doc) {
         const approved = await eligibleEmployerIdsForMongo(mongo);
-        if (!approved.has(String(doc["employerId"]))) return { ok: false, job: null };
+        if (!approved.has(String(doc["employerId"] ?? doc["employer_id"]))) return { ok: false, job: null };
         const [decorated] = await decoratePublicJobs([
           docToEmployerJob(doc as Record<string, unknown>),
         ]);
@@ -1284,7 +1284,7 @@ export async function getPublicJobHandler(jobId: string): Promise<{
     .prepare(
       `SELECT j.* FROM employer_jobs j
        JOIN users u ON CAST(u.id AS TEXT) = j.employer_id
-       WHERE j.id = ? AND j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%'`,
+       WHERE j.id = ? AND j.status = 'published' AND COALESCE(u.employer_status, 'pending') <> 'rejected' AND j.id NOT LIKE 'demo-%'`,
     )
     .get(jobId) as Record<string, unknown> | undefined;
   if (!row) return { ok: false, job: null };
@@ -1437,7 +1437,7 @@ export async function applyToJobHandler(
         id: parsed.jobId,
         status: "published",
       });
-      if (parsed.jobId.startsWith("demo-") || !jobDoc || !(await eligibleEmployerIdsForMongo(mongo)).has(String(jobDoc["employerId"]))) {
+      if (parsed.jobId.startsWith("demo-") || !jobDoc || !(await eligibleEmployerIdsForMongo(mongo)).has(String(jobDoc["employerId"] ?? jobDoc["employer_id"]))) {
         return { ok: false, error: "This job is no longer open for applications." };
       }
 
@@ -1448,7 +1448,7 @@ export async function applyToJobHandler(
       );
       // Recheck after asynchronous matching so a concurrent close is not ignored.
       const currentJob = await mongo.collection("employer_jobs").findOne({ id: parsed.jobId, status: "published" });
-      if (!currentJob || !(await eligibleEmployerIdsForMongo(mongo)).has(String(currentJob["employerId"]))) {
+      if (!currentJob || !(await eligibleEmployerIdsForMongo(mongo)).has(String(currentJob["employerId"] ?? currentJob["employer_id"]))) {
         return { ok: false, error: "This job is no longer open for applications." };
       }
       await mongo.collection("job_applications").insertOne({ ...app, jobTitle: String(jobDoc["title"]), company: String(jobDoc["company"]), city: String(jobDoc["location"] || ""), workMode: String(jobDoc["workMode"] || "") });
@@ -1469,7 +1469,7 @@ export async function applyToJobHandler(
   const db = await getDatabase();
 
   const jobRow = db
-    .prepare("SELECT j.* FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%'")
+    .prepare("SELECT j.* FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND COALESCE(u.employer_status, 'pending') <> 'rejected' AND j.id NOT LIKE 'demo-%'")
     .get(parsed.jobId) as Record<string, unknown> | undefined;
   if (!jobRow) {
     return { ok: false, error: "This job is no longer open for applications." };
@@ -1490,7 +1490,7 @@ export async function applyToJobHandler(
      (id, job_id, candidate_id, candidate_name, candidate_email, resume_name, resume_text,
       cover_letter, accommodations, accommodation_note, share_accommodations, match_score, status, created_at, updated_at)
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-     WHERE EXISTS (SELECT 1 FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND u.employer_status <> 'rejected' AND j.id NOT LIKE 'demo-%')
+     WHERE EXISTS (SELECT 1 FROM employer_jobs j JOIN users u ON CAST(u.id AS TEXT) = j.employer_id WHERE j.id = ? AND j.status = 'published' AND COALESCE(u.employer_status, 'pending') <> 'rejected' AND j.id NOT LIKE 'demo-%')
        AND NOT EXISTS (SELECT 1 FROM job_applications WHERE job_id = ? AND candidate_id = ?)`,
   ).run(
     app.id,
@@ -1600,7 +1600,7 @@ export async function updateApplicationStatusHandler(
 
       // Verify the employer owns the job
       const jobDoc = await mongo.collection("employer_jobs").findOne({ id: appDoc["jobId"] });
-      if (!jobDoc || (String(jobDoc["employerId"]) !== user.id && !user.isAdmin)) {
+      if (!jobDoc || (String(jobDoc["employerId"] ?? jobDoc["employer_id"]) !== user.id && !user.isAdmin)) {
         return { ok: false, error: "You can only manage applications for your own jobs." };
       }
 
