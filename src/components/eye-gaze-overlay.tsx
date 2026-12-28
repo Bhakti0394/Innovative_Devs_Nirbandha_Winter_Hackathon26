@@ -1,5 +1,4 @@
 import { useEffect, useState, useCallback } from "react";
-import { createPortal } from "react-dom";
 import {
   Eye,
   EyeOff,
@@ -240,9 +239,9 @@ export function EyeGazeOverlay() {
   const cursorVisible =
     eyeTrackingConfig.showPointer &&
     !!ringPoint &&
-    (status === "tracking" || status === "low_confidence" || status === "paused") &&
-    Number.isFinite(ringPoint?.x) && Number.isFinite(ringPoint?.y) &&
-    (faceVisible || pointerFrozen || isPaused);
+    status === "tracking" &&
+    faceVisible &&
+    !isPaused;
   const locked = fixationState === "locked";
   const rail =
     eyeTrackingConfig.scrollRailEnabled && typeof window !== "undefined"
@@ -341,12 +340,11 @@ export function EyeGazeOverlay() {
       )}
 
       {/* 1. Live Gaze Pointer Reticle */}
-      {cursorVisible && ringPoint && typeof document !== "undefined" && createPortal(
+      {cursorVisible && ringPoint && (
         <div
           data-gaze-ignore="cursor"
-          data-hand-ignore="true"
-          className="pointer-events-none fixed left-0 top-0 z-[2147483647] will-change-transform"
-          style={{ transform: `translate3d(${Math.max(28, Math.min(window.innerWidth - 28, ringPoint.x))}px, ${Math.max(28, Math.min(window.innerHeight - 28, ringPoint.y))}px, 0)` }}
+          className="pointer-events-none fixed left-0 top-0 z-[9999] will-change-transform"
+          style={{ transform: `translate3d(${ringPoint.x}px, ${ringPoint.y}px, 0)` }}
           aria-hidden="true"
         >
           <div
@@ -362,11 +360,9 @@ export function EyeGazeOverlay() {
                 cx="28"
                 cy="28"
                 r={radius}
-                stroke="#141817"
-                fill="rgba(123,211,194,0.18)"
+                className="stroke-black/20 dark:stroke-white/20 fill-none"
                 strokeWidth="3.5"
               />
-              <circle cx="28" cy="28" r="25" stroke="white" strokeWidth="2" fill="none" />
               <circle
                 cx="28"
                 cy="28"
@@ -422,7 +418,7 @@ export function EyeGazeOverlay() {
                 {snapPreview?.label ?? dwellElementLabel}
               </div>
             )}
-        </div>, document.body
+        </div>
       )}
 
       {/* Gaze looks off: offer the two recovery actions, both one dwell away. */}

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Camera,
@@ -41,9 +40,7 @@ function HandCursor({
       if (ring && state) {
         if (state.visible) {
           ring.style.display = "block";
-          const x = Math.max(0, Math.min(window.innerWidth - 44, state.x - 22));
-          const y = Math.max(0, Math.min(window.innerHeight - 44, state.y - 22));
-          ring.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+          ring.style.transform = `translate3d(${state.x - 22}px, ${state.y - 22}px, 0)`;
         } else {
           ring.style.display = "none";
         }
@@ -63,19 +60,17 @@ function HandCursor({
     return () => cancelAnimationFrame(frame);
   }, [cursorStateRef]);
 
-  if (typeof document === "undefined") return null;
-  return createPortal(
+  return (
     <div
       ref={ringRef}
       aria-hidden="true"
       data-hand-cursor="true"
       data-hand-ignore="true"
       data-gaze-ignore="true"
-      className="pointer-events-none fixed left-0 top-0 z-[2147483647] hidden size-11"
+      className="pointer-events-none fixed left-0 top-0 z-[10000] hidden size-11"
       style={{ display: "none" }}
     >
       <svg viewBox="0 0 44 44" className="size-11 -rotate-90">
-        <circle cx="22" cy="22" r="19" fill="none" stroke="#141817" strokeWidth="2.5" />
         <circle
           cx="22"
           cy="22"
@@ -99,8 +94,7 @@ function HandCursor({
         />
         <circle cx="22" cy="22" r="4" fill="#141817" />
       </svg>
-    </div>,
-    document.body,
+    </div>
   );
 }
 

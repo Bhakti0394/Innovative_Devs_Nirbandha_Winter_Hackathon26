@@ -308,12 +308,6 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
               if (!restStartRef.current) restStartRef.current = now;
 
               const indexTip = landmarks[8]!;
-              // Publish real landmark coordinates independently of snapping and gesture classification.
-              if (Number.isFinite(indexTip.x) && Number.isFinite(indexTip.y)) {
-                cursorStateRef.current = { ...EMPTY_CURSOR, visible: true,
-                  x: Math.max(22, Math.min(window.innerWidth - 22, (1 - indexTip.x) * window.innerWidth)),
-                  y: Math.max(22, Math.min(window.innerHeight - 22, indexTip.y * window.innerHeight)) };
-              }
               const thumbTip = landmarks[4]!;
               const index2Tip = landmarks[12]!;
 
@@ -351,7 +345,6 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                 usePinch ? { pinchActive: pinch.active } : {},
               );
               const handPaused = pose === "fist" || isPausedRef.current;
-              // Keep visual feedback even when the pose pauses activation.
 
               // Filter the pointer. A frozen pinch keeps its click point, so
               // the ring stays exactly where the click will land.
@@ -398,7 +391,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                 lastAnnouncedTargetRef.current = null;
                 announceControlStatus("scrolling");
                 cursorStateRef.current = {
-                  visible: true,
+                  visible: !handPaused,
                   x: cursorX,
                   y: cursorY,
                   progress: 0,
@@ -429,12 +422,6 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                   lastAnnouncedTargetRef.current = null;
                 }
 
-                // Publish the pointer before target activation so a failing control cannot hide it.
-                cursorStateRef.current = {
-                  visible: true, x: cursorX, y: cursorY, progress: 0,
-                  pinching: pinch.active, frozen: Boolean(frozenPoint),
-                  snapped: Boolean(snap), label: snap?.target.label ?? null,
-                };
                 let progress = 0;
                 let clicked = false;
 
@@ -482,7 +469,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
                 announceControlStatus(effectiveStatus);
 
                 cursorStateRef.current = {
-                  visible: true,
+                  visible: !handPaused,
                   x: cursorX,
                   y: cursorY,
                   progress,
@@ -494,7 +481,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
               }
 
               // Debug overlay, throttled so it cannot dominate renders.
-              if (now - lastDebugRef.current >= 150) {
+              if (cfg.showDebugOverlay && now - lastDebugRef.current >= 150) {
                 lastDebugRef.current = now;
                 setDebugInfo({
                   handDetected: true,
@@ -536,7 +523,7 @@ export function useHandGestures({ config }: UseHandGesturesOptions): UseHandGest
               lastAnnouncedTargetRef.current = null;
               clearCursor();
               announceControlStatus("paused");
-              {
+              if (cfg.showDebugOverlay) {
                 setDebugInfo((previous) =>
                   previous.handDetected
                     ? {

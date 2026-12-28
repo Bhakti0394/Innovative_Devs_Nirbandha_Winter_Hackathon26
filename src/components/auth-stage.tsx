@@ -34,8 +34,27 @@ export function AuthStage({
   headingInContent?: boolean;
   children: ReactNode;
 }) {
-  const { theme, highContrast } = useAppState();
+  const { theme, highContrast, setTheme, setHighContrast } = useAppState();
   const themeName = highContrast ? THEME_NAMES.contrast : THEME_NAMES[theme];
+  const nextThemeName = highContrast
+    ? THEME_NAMES.light
+    : theme === "light"
+      ? THEME_NAMES.dark
+      : THEME_NAMES.contrast;
+  const cycleTheme = () => {
+    if (highContrast) {
+      setHighContrast(false);
+      setTheme("light");
+      return;
+    }
+    if (theme === "light") {
+      setHighContrast(false);
+      setTheme("dark");
+      return;
+    }
+    setHighContrast(true);
+    setTheme("dark");
+  };
 
   return (
     <div className="auth-page auth-stage-page" data-auth-page="true" data-auth-theme={themeName.toLowerCase()}>
@@ -54,6 +73,14 @@ export function AuthStage({
           >
             <FeatureIcon id="sliders" size={18} />
             Make it work for me
+          </button>
+          <button
+            type="button"
+            className="auth-stage-small"
+            onClick={cycleTheme}
+            aria-label={`Colour theme: ${themeName}. Change to ${nextThemeName}.`}
+          >
+            Theme: {themeName}
           </button>
           {topAction}
         </div>
