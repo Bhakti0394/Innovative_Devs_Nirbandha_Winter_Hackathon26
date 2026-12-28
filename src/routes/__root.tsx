@@ -100,11 +100,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     try {
       const res = await readSession({ data: {} });
       if (!res?.user) {
-        throw redirect({ to: "/login", search: { redirect: path } });
+        throw redirect({ to: "/login", search: { role: requiredRoleForPath(path), redirect: path } });
       }
     } catch (error) {
       if (error && typeof error === "object" && "to" in (error as object)) throw error;
-      throw redirect({ to: "/login", search: { redirect: path } });
+      throw redirect({ to: "/login", search: { role: requiredRoleForPath(path), redirect: path } });
     }
   },
   head: () => ({

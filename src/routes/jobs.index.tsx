@@ -102,7 +102,6 @@ function JobsPage() {
   const [sort, setSort] = useState<SortKey>("best_fit");
   const [sortHelpOpen, setSortHelpOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [hideSamples, setHideSamples] = useState(false);
   const [needsOpen, setNeedsOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [online, setOnline] = useState(true);
@@ -143,10 +142,9 @@ function JobsPage() {
     setFilters((prev) => (prev.q === searchQ ? prev : { ...prev, q: searchQ }));
   }, [searchQ]);
 
-  // One list: employer postings plus sample listings. Static bundle rows stay
-  // out of the list; the sample listings come from the demo seed.
+  // Show only published, real employer postings.
   const baseJobs = useMemo(
-    () => dedupeJobs(allJobs.filter(isOpenEmployerJob)),
+    () => dedupeJobs(allJobs.filter((job) => isOpenEmployerJob(job) && !job.sample && !job.id.startsWith("demo-"))),
     [allJobs],
   );
   const cityOptions = useMemo(
@@ -157,10 +155,7 @@ function JobsPage() {
     [baseJobs],
   );
 
-  const visibleJobs = useMemo(
-    () => (hideSamples ? baseJobs.filter((job) => !job.sample) : baseJobs),
-    [baseJobs, hideSamples],
-  );
+  const visibleJobs = baseJobs;
 
   const results = useMemo(() => {
     const filtered = filterJobs({ ...filters, q: query }, visibleJobs);
@@ -248,13 +243,11 @@ function JobsPage() {
     filters.cities.length +
     filters.employment.length +
     filters.experience.length +
-    filters.inclusion.length +
-    (hideSamples ? 1 : 0);
-  const anyFilterActive = activeChips.length > 0 || hideSamples;
+    filters.inclusion.length;
+  const anyFilterActive = activeChips.length > 0;
 
   const clearAll = () => {
     setFilters({ ...EMPTY_FILTERS });
-    setHideSamples(false);
     navigate({ to: "/jobs", search: { q: "" }, replace: true });
     setLimit(PAGE_SIZE);
     setAnnouncement("All filters cleared.");
@@ -603,17 +596,6 @@ function JobsPage() {
                 <X aria-hidden="true" className="size-[18px]" strokeWidth={2} />
               </button>
             ))}
-            {hideSamples ? (
-              <button
-                type="button"
-                onClick={() => setHideSamples(false)}
-                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-full bg-brand-soft px-4 py-1.5 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand/20 focus-visible:outline-none focus-visible:ring-2"
-                aria-label="Show sample listings"
-              >
-                Sample listings hidden
-                <X aria-hidden="true" className="size-[18px]" strokeWidth={2} />
-              </button>
-            ) : null}
             {anyFilterActive ? (
               <button
                 type="button"
@@ -854,11 +836,10 @@ function JobsPage() {
             <div className="mt-4 flex flex-col items-center rounded-[32px] border border-border bg-card px-6 py-10 text-center">
               <EmptyIllustration />
               <p className="mt-3 font-serif text-2xl text-foreground">
-                No jobs match these filters
+                {baseJobs.length === 0 ? "No jobs published yet" : "No jobs match these filters"}
               </p>
               <p className="mt-1.5 max-w-[520px] text-base text-muted-foreground">
-                Try removing one filter at a time. Unknown needs never hide a job, so this is the
-                full list for these choices.
+                {baseJobs.length === 0 ? "New employer postings will appear here as soon as they are published." : "Try removing one filter at a time. Unknown needs never hide a job."}
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2.5">
                 {activeChips.slice(0, 2).map((chip) => (
@@ -944,26 +925,6 @@ function JobsPage() {
           </SheetHeader>
 
           <div className="mt-2 space-y-5">
-            <div className="flex min-h-[48px] items-center gap-3">
-              <Checkbox
-                id="more-hide-samples"
-                className="size-5"
-                checked={hideSamples}
-                onCheckedChange={(checked) => {
-                  setHideSamples(checked === true);
-                  setAnnouncement(
-                    checked === true ? "Sample listings hidden." : "Sample listings shown.",
-                  );
-                }}
-              />
-              <label
-                htmlFor="more-hide-samples"
-                className="cursor-pointer text-base text-foreground"
-              >
-                Hide sample listings
-              </label>
-            </div>
-
             <fieldset>
               <legend className="mb-2 text-sm font-semibold text-foreground">Experience</legend>
               <ul className="space-y-[4px]">

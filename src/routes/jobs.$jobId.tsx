@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { getJob, jobSourceTag, type AccessFeature, type Job } from "@/lib/jobs-data";
+import { jobSourceTag, type AccessFeature, type Job } from "@/lib/jobs-data";
 import { getPublicJob } from "@/lib/jobs.functions";
 import { useLiveJob } from "@/lib/use-live-job";
 import { isOpenEmployerJob } from "@/lib/job-availability";
@@ -39,8 +39,6 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/jobs/$jobId")({
   loader: async ({ params }) => {
-    const staticJob = getJob(params.jobId);
-    if (staticJob) return { job: staticJob };
     try {
       const result = await getPublicJob({ data: { jobId: params.jobId } });
       return result.ok && result.job ? { job: result.job } : null;
@@ -106,8 +104,7 @@ function JobDetails() {
   // may use the fresher client copy, which carries live Passport statements.
   const loaded = data?.job ?? null;
   const live = useLiveJob(jobId, loaded);
-  const sample = loaded?.source === "static" ? loaded : null;
-  const job = sample ?? (live.state === "open" ? (findJob(jobId) ?? live.job) : null);
+  const job = live.state === "open" ? (findJob(jobId) ?? live.job) : null;
 
   if (!job && live.state === "loading") return <div className="mx-auto max-w-3xl px-4 py-12" role="status">Checking job availability…</div>;
   if (!job) {

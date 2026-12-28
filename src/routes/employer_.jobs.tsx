@@ -80,7 +80,7 @@ export function MyJobsPage() {
     }
   };
 
-  const pending = user?.role === "employer" && user.employerStatus !== "approved";
+  const restricted = user?.role === "employer" && !user.isAdmin && user.employerStatus === "rejected";
 
   return (
     <div className="nb-page-bg min-h-screen">
@@ -108,13 +108,12 @@ export function MyJobsPage() {
           </Link>
         </div>
 
-        {pending ? (
+        {restricted ? (
           <p
             role="status"
             className="mt-5 rounded-2xl border border-warning/60 bg-warning/15 p-4 text-sm text-foreground"
           >
-            Your employer account is awaiting approval. You can prepare a draft, but publishing
-            waits until an administrator approves {user?.companyName || "your company"}.
+            Your employer account is restricted. Contact support to restore posting access.
           </p>
         ) : null}
 

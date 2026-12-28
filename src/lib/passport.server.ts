@@ -376,8 +376,8 @@ export async function answerAccessNeedHandler(
   if (user.role !== "employer" && !user.isAdmin) {
     return { ok: false, error: "Only employer accounts can answer accessibility questions." };
   }
-  if (user.role === "employer" && !user.isAdmin && user.employerStatus !== "approved") {
-    return { ok: false, error: "Your company must be verified before you can answer candidates." };
+  if (user.role === "employer" && !user.isAdmin && user.employerStatus === "rejected") {
+    return { ok: false, error: "Your employer account is restricted. Contact support to answer candidates." };
   }
   if (!validNeed(data.need)) return { ok: false, error: "Unknown accessibility need." };
 
