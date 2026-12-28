@@ -4,6 +4,7 @@ import {
   DEFAULT_VISUAL_SETTINGS,
   VISUAL_SETTINGS_STORAGE_KEY,
   buildPreHydrationVisualScript,
+  resetSignedOutAppearance,
   resolveThemeChange,
   resolveToggleTheme,
   sanitizeVisualSettings,
@@ -156,6 +157,45 @@ describe("Visual settings pre-paint initialization and theme switching", () => {
 
     expect(() => vm.runInNewContext(buildPreHydrationVisualScript(), sandbox)).not.toThrow();
     expect(classes.size).toBe(0);
+  });
+
+  it("restores the illustrated login palette on sign-out without removing unrelated settings", () => {
+    const storage = new Map<string, string>();
+    const prefs = {
+      theme: "dark",
+      highContrast: true,
+      liveCaptions: true,
+      activePreset: "blind",
+      fontSize: "large",
+      motion: "reduced",
+      savedJobs: ["job-1"],
+      gestureConfig: { enabled: false, dwellMs: 900 },
+    };
+    storage.set(VISUAL_SETTINGS_STORAGE_KEY, JSON.stringify(prefs));
+    resetSignedOutAppearance({
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => { storage.set(key, value); },
+    });
+    const updated = JSON.parse(storage.get(VISUAL_SETTINGS_STORAGE_KEY)!);
+    expect(updated).toEqual({
+      ...prefs,
+      theme: "light",
+      highContrast: false,
+      liveCaptions: false,
+      activePreset: "custom",
+    });
+    expect(sanitizeVisualSettings(updated).highContrast).toBe(false);
+  });
+
+  it("treats malformed or unavailable storage as a best-effort reset", () => {
+    expect(() => resetSignedOutAppearance({
+      getItem: () => "{invalid",
+      setItem: () => { throw new Error("unexpected write"); },
+    })).not.toThrow();
+    expect(() => resetSignedOutAppearance({
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("blocked"); },
+    })).not.toThrow();
   });
 
   it("parses explicit light mode and dark mode voice commands cleanly", () => {

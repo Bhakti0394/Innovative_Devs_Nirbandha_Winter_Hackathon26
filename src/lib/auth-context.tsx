@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   loginAccount,
   logoutAccount,
@@ -9,6 +9,8 @@ import {
   type AuthUser,
 } from "./auth.functions";
 
+import { toast } from "sonner";
+import { resetSignedOutAppearance } from "./visual-settings";
 import { clearFaceAttemptsForAccount } from "./face/face-attempts";
 
 type Credentials = {
@@ -47,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logoutFn = useServerFn(logoutAccount);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const signingOut = useRef(false);
 
   useEffect(() => {
     // Clear legacy localStorage session token from prior versions (prevent XSS exposure)
@@ -112,10 +115,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: true, user: res.user };
       },
       logout: () => {
-        setUser(null);
-        void logoutFn({ data: {} }).finally(() => {
-          window.location.assign("/login");
-        });
+        if (signingOut.current) return;
+        signingOut.current = true;
+        void logoutFn({ data: {} })
+          .then(() => {
+            // Do not render the protected route's guest fallback between logout
+            // and the full navigation. Reset before the new page's first paint.
+            try {
+              resetSignedOutAppearance(window.localStorage);
+            } catch {
+              // Accessing localStorage itself can be blocked by the browser.
+            }
+            window.location.replace("/login");
+          })
+          .catch(() => {
+            signingOut.current = false;
+            toast.error("Could not sign out. Please try again.");
+          });
       },
       setAuthUser: (u: AuthUser) => {
         setUser(u);

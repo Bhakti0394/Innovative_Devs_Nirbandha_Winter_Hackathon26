@@ -120,6 +120,37 @@ export function resolveToggleTheme(current: ThemeTransitionInput): ThemeTransiti
 }
 
 /**
+ * Signing out returns to the original illustrated entrance instead of inheriting
+ * the previous account's palette or idle caption panel. Keep unrelated browser
+ * preferences, profile data and face enrollment intact.
+ */
+export function resetSignedOutAppearance(storage: Pick<Storage, "getItem" | "setItem">): void {
+  try {
+    const raw = storage.getItem(VISUAL_SETTINGS_STORAGE_KEY);
+    if (!raw) return;
+    const saved: unknown = JSON.parse(raw);
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+    const prefs = saved as Record<string, unknown>;
+    const activePreset =
+      prefs["activePreset"] === "blind" || prefs["activePreset"] === "deaf"
+        ? "custom"
+        : prefs["activePreset"];
+    storage.setItem(
+      VISUAL_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        ...prefs,
+        theme: DEFAULT_VISUAL_SETTINGS.theme,
+        highContrast: false,
+        liveCaptions: false,
+        activePreset,
+      }),
+    );
+  } catch {
+    // A blocked or corrupt localStorage must never prevent signing out.
+  }
+}
+
+/**
  * Synchronous pre-paint script injected in Document <head> to prevent light-to-dark/hc flash.
  */
 export function buildPreHydrationVisualScript(): string {

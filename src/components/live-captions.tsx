@@ -1,11 +1,16 @@
 import { Subtitles, Volume2, X } from "lucide-react";
+import { useRouterState } from "@tanstack/react-router";
 import { useAppState } from "@/lib/app-state";
 import { Button } from "@/components/ui/button";
 
 export function LiveCaptions() {
   const { liveCaptions, setLiveCaptions, captionText, setCaptionText } = useAppState();
 
-  if (!liveCaptions) return null;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  // The entrance should stay unobstructed when there is nothing to caption.
+  // If captions are explicitly enabled and there is speech, still show it.
+  if (!liveCaptions || (pathname === "/login" && !captionText.trim())) return null;
 
   return (
     <div
