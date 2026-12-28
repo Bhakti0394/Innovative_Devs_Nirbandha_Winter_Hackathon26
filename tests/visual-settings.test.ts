@@ -2,6 +2,7 @@ import vm from "node:vm";
 import { describe, it, expect } from "vitest";
 import {
   DEFAULT_VISUAL_SETTINGS,
+  LOGIN_APPEARANCE_MIGRATION_KEY,
   VISUAL_SETTINGS_STORAGE_KEY,
   buildPreHydrationVisualScript,
   resetSignedOutAppearance,
@@ -133,6 +134,53 @@ describe("Visual settings pre-paint initialization and theme switching", () => {
     expect(dataset["reducedDistraction"]).toBe("true");
   });
 
+  it("migrates old dashboard appearance on the first direct login visit, before paint", () => {
+    const classes = new Set<string>();
+    const storage = new Map<string, string>([
+      [VISUAL_SETTINGS_STORAGE_KEY, JSON.stringify({
+        theme: "dark", highContrast: true, liveCaptions: true, activePreset: "blind",
+        fontSize: "large", motion: "reduced", savedJobs: ["job-1"],
+      })],
+      ["face-enrollment", "preserve"],
+    ]);
+    const sandbox = {
+      window: {
+        location: { pathname: "/login" },
+        localStorage: {
+          getItem: (k: string) => storage.get(k) ?? null,
+          setItem: (k: string, v: string) => { storage.set(k, v); },
+        },
+      },
+      document: {
+        documentElement: {
+          dataset: {},
+          classList: {
+            toggle: (cls: string, force: boolean) => {
+              if (force) classes.add(cls);
+              else classes.delete(cls);
+            },
+          },
+        },
+      },
+    };
+    vm.runInNewContext(buildPreHydrationVisualScript(), sandbox);
+    expect(classes.has("hc")).toBe(false);
+    expect(classes.has("dark")).toBe(false);
+    expect(JSON.parse(storage.get(VISUAL_SETTINGS_STORAGE_KEY)!)).toMatchObject({
+      theme: "light", highContrast: false, liveCaptions: false, activePreset: "custom",
+      fontSize: "large", motion: "reduced", savedJobs: ["job-1"],
+    });
+    expect(storage.get("face-enrollment")).toBe("preserve");
+    expect(storage.get(LOGIN_APPEARANCE_MIGRATION_KEY)).toBe("1");
+
+    // A deliberate contrast choice made on the entrance must still survive refresh.
+    storage.set(VISUAL_SETTINGS_STORAGE_KEY, JSON.stringify({
+      theme: "dark", highContrast: true, liveCaptions: true,
+    }));
+    vm.runInNewContext(buildPreHydrationVisualScript(), sandbox);
+    expect(classes.has("hc")).toBe(true);
+  });
+
   it("ignores malformed JSON in pre-paint script without throwing", () => {
     const classes = new Set<string>();
     const dataset: Record<string, string> = {};
@@ -208,3 +256,4 @@ describe("Visual settings pre-paint initialization and theme switching", () => {
     expect(dark?.payload).toBe("dark");
   });
 });
+

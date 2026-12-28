@@ -1,4 +1,5 @@
 export const VISUAL_SETTINGS_STORAGE_KEY = "accesspath:state:v5";
+export const LOGIN_APPEARANCE_MIGRATION_KEY = "nirbandha:login-appearance-v1";
 
 export type ThemeMode = "light" | "dark";
 export type ValidFontSize = "small" | "medium" | "large" | "x-large";
@@ -154,5 +155,35 @@ export function resetSignedOutAppearance(storage: Pick<Storage, "getItem" | "set
  * Synchronous pre-paint script injected in Document <head> to prevent light-to-dark/hc flash.
  */
 export function buildPreHydrationVisualScript(): string {
-  return `(function(){try{var k=${JSON.stringify(VISUAL_SETTINGS_STORAGE_KEY)};var raw=window.localStorage.getItem(k);if(!raw)return;var s=JSON.parse(raw);if(!s||typeof s!=="object"||Array.isArray(s))return;var d=document.documentElement;var dark=s.theme==="dark";var hc=s.highContrast===true;var dark=s.theme==="dark"||hc;d.classList.toggle("dark",dark);d.classList.toggle("hc",hc);var fs=s.fontSize;d.dataset.fontSize=(fs==="small"||fs==="medium"||fs==="large"||fs==="x-large")?fs:"medium";var mo=s.motion;d.dataset.motion=(mo==="normal"||mo==="reduced")?mo:"normal";d.dataset.dyslexia=s.dyslexiaFont===true?"true":"false";var ls=s.lineSpacing;d.dataset.lineSpacing=(ls==="normal"||ls==="relaxed"||ls==="loose")?ls:"normal";d.dataset.reducedDistraction=s.reducedDistraction===true?"true":"false";}catch(e){}})();`;
+  return `(function(){try{
+    var k=${JSON.stringify(VISUAL_SETTINGS_STORAGE_KEY)};
+    var m=${JSON.stringify(LOGIN_APPEARANCE_MIGRATION_KEY)};
+    var raw=window.localStorage.getItem(k);
+    var p=window.location&&window.location.pathname;
+    var migrate=(p==="/login"||p==="/login/")&&!window.localStorage.getItem(m);
+    if(!raw){
+      if(migrate)window.localStorage.setItem(m,"1");
+      return;
+    }
+    var s=JSON.parse(raw);
+    if(!s||typeof s!=="object"||Array.isArray(s))return;
+    if(migrate){
+      s.theme="light";s.highContrast=false;s.liveCaptions=false;
+      if(s.activePreset==="blind"||s.activePreset==="deaf")s.activePreset="custom";
+      window.localStorage.setItem(k,JSON.stringify(s));
+      window.localStorage.setItem(m,"1");
+    }
+    var d=document.documentElement;
+    var hc=s.highContrast===true;
+    d.classList.toggle("dark",s.theme==="dark"||hc);
+    d.classList.toggle("hc",hc);
+    var fs=s.fontSize;
+    d.dataset.fontSize=(fs==="small"||fs==="medium"||fs==="large"||fs==="x-large")?fs:"medium";
+    var mo=s.motion;
+    d.dataset.motion=(mo==="normal"||mo==="reduced")?mo:"normal";
+    d.dataset.dyslexia=s.dyslexiaFont===true?"true":"false";
+    var ls=s.lineSpacing;
+    d.dataset.lineSpacing=(ls==="normal"||ls==="relaxed"||ls==="loose")?ls:"normal";
+    d.dataset.reducedDistraction=s.reducedDistraction===true?"true":"false";
+  }catch(e){}})();`;
 }
