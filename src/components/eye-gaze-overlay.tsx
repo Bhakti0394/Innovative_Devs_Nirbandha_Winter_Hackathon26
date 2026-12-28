@@ -254,6 +254,7 @@ export function EyeGazeOverlay() {
   // face is found — that is exactly when the user needs to see the frame and
   // line their face up. Only the states without a stream hide it.
   const previewAvailable =
+    status === "requesting_permission" ||
     status === "initializing" ||
     status === "loading_model" ||
     status === "tracking" ||
@@ -622,12 +623,19 @@ export function EyeGazeOverlay() {
                 aria-label="Iris and eye tracking live preview"
               />
               <div className="pointer-events-none absolute right-1 bottom-1 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[9px] text-white/80">
-                <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-                <span>Iris Tracking</span>
+                <span className={`size-1.5 rounded-full ${status === "tracking" && faceVisible ? "bg-emerald-400" : "bg-amber-400"}`} />
+                <span>{status === "tracking" && faceVisible ? "Iris Tracking" : "On-device only"}</span>
               </div>
-              {!faceVisible && (
-                <div className="pointer-events-none absolute inset-x-1 top-1 rounded bg-amber-500/90 px-1.5 py-0.5 text-center text-[10px] font-semibold text-stone-950">
-                  No face in view — move into the frame
+              {status === "loading_model" || status === "initializing" || status === "requesting_permission" ? (
+                <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-2 top-2 z-10 flex items-center justify-center gap-2 rounded-lg bg-stone-950/95 px-3 py-3 text-center text-sm font-semibold leading-snug text-white shadow-lg">
+                  <span aria-hidden="true" className="size-5 shrink-0 animate-spin rounded-full border-2 border-[#7BD3C2] border-t-transparent motion-reduce:animate-none" />
+                  {status === "loading_model"
+                    ? "Please wait — the eye gaze model is loading…"
+                    : "Starting camera — please allow camera access."}
+                </div>
+              ) : !faceVisible && (
+                <div role="status" className="pointer-events-none absolute inset-x-2 top-2 rounded-lg bg-amber-400 px-3 py-2 text-center text-sm font-semibold leading-snug text-stone-950">
+                  Position your face inside the camera frame
                 </div>
               )}
             </>
@@ -669,7 +677,7 @@ export function EyeGazeOverlay() {
 
             {(status === "loading_model" ||
               status === "requesting_permission" ||
-              status === "initializing") && (
+              status === "initializing") && !showPreviewBox && (
               <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
                 <span className="size-3 animate-spin rounded-full border-2 border-brand border-t-transparent" />
                 <span>
