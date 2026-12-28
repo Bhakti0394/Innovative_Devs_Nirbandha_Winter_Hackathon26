@@ -679,7 +679,8 @@ html[data-line-spacing="loose"] dd {
 }
 
 /* Reduced Distraction Mode: Declutter backgrounds, gradients, and decorative distractions */
-html[data-reduced-distraction="true"] .pointer-events-none[aria-hidden="true"] {
+/* Essential hands-free pointers are functional, not decorative. */
+html[data-reduced-distraction="true"] .pointer-events-none[aria-hidden="true"]:not([data-hand-cursor]):not([data-gaze-ignore="cursor"]) {
   display: none !important;
 }
 
