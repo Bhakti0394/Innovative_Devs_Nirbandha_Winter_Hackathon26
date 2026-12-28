@@ -33,7 +33,7 @@ export const LOCKOUT_MS = 10 * 60_000;
 
 export type CaptureSample = {
   embedding: number[];
-  pad?: number[] | undefined;
+  real?: number | undefined;
   blinking: boolean;
   center?: { x: number; y: number } | undefined;
   capturedAt?: number | undefined;
@@ -54,21 +54,21 @@ export function captureComplete(samples: readonly CaptureSample[], elapsed: numb
   return samples.length >= CAPTURE_FRAMES && elapsed >= CAPTURE_MS;
 }
 
-/** Log-only unless explicitly enabled after testing on a real camera. */
-export const PAD_ENFORCED = import.meta.env["VITE_FACE_PAD_ENFORCE"] === "true";
+/** The restored Human anti-spoof policy is enforced; kept for existing UI diagnostics. */
+export const PAD_ENFORCED = true;
+export const MIN_REAL_CONFIDENCE = 0.60;
 
-/** Upstream's rule is "class 1 has the highest probability". We require it for the
- * window average and for at least 75% of frames. */
-const isReal = (p: readonly number[]) => p[1]! > p[0]! && p[1]! > p[2]!;
-const validPad = (p: number[] | undefined): p is number[] =>
-  !!p && p.length === 3 && p.every((v) => Number.isFinite(v) && v >= 0 && v <= 1);
+/** Passive signals only. No specific movement or blink is requested. A clearly
+ * negative anti-spoof result is not overridden by similarity alone. */
 export function passiveEvidence(samples: readonly CaptureSample[]) {
-  const scores = samples.map((sample) => sample.pad).filter(validPad);
-  const mean = [0, 1, 2].map((i) => scores.reduce((sum, p) => sum + p[i]!, 0) / (scores.length || 1));
-  const realFrames = scores.filter(isReal).length;
-  const positive = scores.length >= CAPTURE_FRAMES && scores.length >= Math.ceil(samples.length * 0.8) &&
-    isReal(mean) && realFrames >= Math.ceil(scores.length * 0.75);
-  return { positive, average: scores.length ? mean[1]! : null, scoreCount: scores.length, realFrames };
+  const scores = samples.map((sample) => sample.real).filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1);
+  const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+  // Missing scores fail closed; movement or blinking is never a substitute for the ML model.
+  const adequate = scores.length >= CAPTURE_FRAMES && scores.length >= Math.ceil(samples.length * 0.8);
+  const positive = adequate && avg !== null && avg >= MIN_REAL_CONFIDENCE &&
+    scores.filter((v) => v >= MIN_REAL_CONFIDENCE).length >= Math.ceil(scores.length * 0.75) &&
+    scores.every((v) => v >= 0.35);
+  return { average: avg, realFrames: scores.filter(v => v >= MIN_REAL_CONFIDENCE).length, positive, suspicious: scores.some((v) => v < 0.35) || (avg !== null && avg < 0.5), antispoof: avg, scoreCount: scores.length, min: scores.length ? Math.min(...scores) : null, max: scores.length ? Math.max(...scores) : null };
 }
 
 export function matchesCapture(samples: readonly CaptureSample[], template: readonly number[], threshold = FACE_MATCH_THRESHOLD) {
@@ -116,3 +116,4 @@ export function readAttempts(raw: string | null, now: number): AttemptState {
     return { failures: value.failures!, until: value.until };
   } catch { return { failures: 0, until: 0 }; }
 }
+

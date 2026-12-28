@@ -9,7 +9,6 @@
  * stored. Only the numeric embedding can be kept, and only in IndexedDB.
  */
 
-
 export type FaceFrame = {
   /** Whether one face is in view. */
   face: boolean;
@@ -22,8 +21,10 @@ export type FaceFrame = {
   embedding?: number[] | undefined;
   /** Whether this frame shows a blink (closed eye). */
   blinking: boolean;
-  /** MiniFASNet class probabilities; index 1 is a real face. */
-  pad?: number[] | undefined;
+  /** Built-in anti-spoof confidence (1 = real person, 0 = likely spoof). */
+  real?: number | undefined;
+  /** Built-in liveness confidence when the model provides it. */
+  live?: number | undefined;
 };
 
 export interface FaceEngine {
@@ -77,21 +78,18 @@ async function createEngine(): Promise<FaceEngine> {
       emotion: { enabled: false },
       iris: { enabled: false },
       gear: { enabled: false },
-      antispoof: { enabled: false },
+      // Built-in anti-spoof model (antispoof.json/bin, 861,811 bytes).
+      antispoof: { enabled: true, skipFrames: 0, skipTime: 0 },
       liveness: { enabled: false },
     },
-    // Passive liveness uses the classifier, not blink/gesture recognition.
-    gesture: { enabled: false },
+    gesture: { enabled: true },
     body: { enabled: false },
     hand: { enabled: false },
     object: { enabled: false },
     segmentation: { enabled: false },
   });
-  const { loadPadModel } = await import("./pad-model");
-  const [, scorePad] = await Promise.all([human.load(), loadPadModel()]);
+  await human.load();
   let detectionInProgress = false;
-  // Both passes read the exact same camera frame, not different points in time.
-  const snapshot = document.createElement("canvas");
 
   return {
     async detect(video) {
@@ -99,44 +97,34 @@ async function createEngine(): Promise<FaceEngine> {
       if (seam && typeof seam.detect === "function") {
         return seam.detect(video);
       }
-      // A timeout or cancelled scan cannot start overlapping inference on this model.
+      // Preserve the 5:25 PM inference configuration; do not overlap a timed-out inference.
       if (detectionInProgress) throw new Error("Face scanner is finishing an earlier frame.");
       detectionInProgress = true;
       try {
-        const width = video.videoWidth;
-        const height = video.videoHeight;
-        if (!width || !height) return { face: false, blinking: false };
-        if (snapshot.width !== width) snapshot.width = width;
-        if (snapshot.height !== height) snapshot.height = height;
-        const context = snapshot.getContext("2d");
-        if (!context) throw new Error("Camera frame is unavailable.");
-        context.drawImage(video, 0, 0, width, height);
-        // Keep the original descriptor pipeline so existing templates still match.
-        // Human merges overrides into its current configuration: set both modes explicitly.
-        const result = await human.detect(snapshot, {
-          filter: { enabled: true, equalization: false, autoBrightness: false, brightness: 0 },
-          face: { detector: { rotation: false }, description: { enabled: true },
-            antispoof: { enabled: false }, liveness: { enabled: false } },
-        });
+        const result = await human.detect(video);
         const faces = result.face ?? [];
         const face = faces[0];
         if (!face || faces.length !== 1) return { face: false, faces: faces.length, blinking: false };
-        const embedding = Array.isArray(face.embedding) && face.embedding.length
-          ? face.embedding.map(Number) : undefined;
-        const rawMesh = face.mesh ?? [];
-        const landmarks = rawMesh.filter(point => Number.isFinite(point[0]) && Number.isFinite(point[1]))
-          .map(point => ({ x: point[0]! / width, y: point[1]! / height }));
-        const xs = landmarks.map(point => point.x);
-        const box = face.box;
+        const gestures = (result.gesture ?? []) as Array<{ gesture?: string }>;
+        const blinked = gestures.some((item) => /^blink (left|right) eye$/.test(item.gesture ?? ""));
+        const faceBlink = Number((face as unknown as { blink?: number }).blink ?? 0);
+        const embedding =
+          Array.isArray(face.embedding) && face.embedding.length
+            ? face.embedding.map(Number)
+            : undefined;
+        const real = typeof face.real === "number" ? face.real : undefined;
+        const live = typeof face.live === "number" ? face.live : undefined;
+        const rawMesh = (face as unknown as { mesh?: number[][] }).mesh ?? [];
+        const width = video.videoWidth || 1;
+        const height = video.videoHeight || 1;
+        const landmarks = rawMesh.filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]))
+          .map((point) => ({ x: point[0]! / width, y: point[1]! / height }));
+        const xs = landmarks.map((point) => point.x);
+        const box = (face as unknown as { box?: number[] }).box;
         const widthRatio = xs.length ? Math.max(...xs) - Math.min(...xs) : typeof box?.[2] === "number" ? box[2] / width : undefined;
-        const quality = measureFrame(snapshot, box);
-        const pad = await scorePad(snapshot, rawMesh);
-        return { face: true, faces: 1, embedding, blinking: false, pad, landmarks, widthRatio, ...quality };
-      } finally {
-        // Never retain a raw camera frame beyond inference, including cancelled/failed scans.
-        snapshot.getContext("2d")?.clearRect(0, 0, snapshot.width, snapshot.height);
-        detectionInProgress = false;
-      }
+        const quality = measureFrame(video);
+        return { face: true, faces: 1, embedding, blinking: blinked || faceBlink > 0.6, real, live, landmarks, widthRatio, ...quality };
+      } finally { detectionInProgress = false; }
     },
     dispose() {
       // The shared engine stays loaded for the next scan on this page.
@@ -145,20 +133,15 @@ async function createEngine(): Promise<FaceEngine> {
 }
 
 let qualityCanvas: HTMLCanvasElement | null = null;
-function measureFrame(frame: HTMLCanvasElement, box?: readonly number[]): { brightness?: number; sharpness?: number } {
-  if (!frame.width || !frame.height || !box || box.length < 4) return {};
-  const left = Math.max(0, Math.floor(box[0]!));
-  const top = Math.max(0, Math.floor(box[1]!));
-  const right = Math.min(frame.width, Math.ceil(box[0]! + box[2]!));
-  const bottom = Math.min(frame.height, Math.ceil(box[1]! + box[3]!));
-  if (!(right > left && bottom > top)) return {};
+function measureFrame(video: HTMLVideoElement): { brightness?: number; sharpness?: number } {
+  if (!video.videoWidth || !video.videoHeight) return {};
   qualityCanvas ??= document.createElement("canvas");
   qualityCanvas.width = 64;
   qualityCanvas.height = 48;
   const ctx = qualityCanvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return {};
   try {
-    ctx.drawImage(frame, left, top, right - left, bottom - top, 0, 0, 64, 48);
+    ctx.drawImage(video, 0, 0, 64, 48);
     const data = ctx.getImageData(0, 0, 64, 48).data;
     let sum = 0, delta = 0, prev = 0;
     for (let i = 0; i < data.length; i += 4) {
@@ -178,7 +161,7 @@ export async function openCamera(video: HTMLVideoElement, isCurrent: () => boole
     throw new Error("This browser cannot open a camera.");
   }
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } },
+    video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
     audio: false,
   });
   if (!isCurrent()) {
@@ -208,3 +191,4 @@ export function closeCamera(stream: MediaStream | null, video?: HTMLVideoElement
     video.srcObject = null;
   }
 }
+

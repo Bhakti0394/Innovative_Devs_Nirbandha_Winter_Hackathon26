@@ -57,7 +57,7 @@ async function prepareContext(context) {
             face: cfg.face !== false,
             embedding: cfg.embedding || match,
             blinking: cfg.blink === true,
-            pad: Array.isArray(cfg.pad) ? cfg.pad : [0.04, 0.92, 0.04],
+            real: typeof cfg.real === "number" ? cfg.real : 0.92,
           };
         },
       };
@@ -349,7 +349,7 @@ async function main() {
     await page.waitForTimeout(1200);
     // A perfect identity match with weak liveness must stop promptly, never sign in.
     await page.evaluate((match) => {
-      window.__FACE_TEST_CFG__ = { embedding: match, face: true, pad: [0.05, 0.1, 0.85] };
+      window.__FACE_TEST_CFG__ = { embedding: match, face: true, real: 0.10 };
     }, MATCH_EMBEDDING);
     const weakStarted = Date.now();
     await page.locator(".face-scan-btn").click();
@@ -404,7 +404,7 @@ async function main() {
     await page.waitForSelector(".face-scan-btn");
     await page.waitForTimeout(1200);
     await page.evaluate((match) => {
-      window.__FACE_TEST_CFG__ = { embedding: match, face: true, blink: false, pad: [0.05, 0.9, 0.05] };
+      window.__FACE_TEST_CFG__ = { embedding: match, face: true, blink: false, real: 0.90 };
     }, MATCH_EMBEDDING);
     await page.locator(".face-scan-btn").click();
     let debugText = "";
@@ -445,7 +445,7 @@ async function main() {
       MATCH_EMBEDDING,
     );
     check(
-      "face sign-in with a high-confidence identity and independent strong liveness continues without a blink",
+      "face sign-in with a high-confidence identity and passive liveness continues without a blink",
       signedIn && afterSignIn.path !== "/login" && afterSignIn.calls > 0,
       JSON.stringify(afterSignIn),
     );
@@ -626,3 +626,4 @@ main().catch((error) => {
   console.error("Face auth e2e crashed:", error);
   process.exitCode = 1;
 });
+

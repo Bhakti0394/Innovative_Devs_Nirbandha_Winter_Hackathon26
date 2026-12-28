@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { averageEmbedding, evaluateCapture, captureComplete, matchesCapture, passiveEvidence, readAttempts, recordFailure, LOCKOUT_MS, captureProgress, verificationBudgetExpired, VERIFICATION_REFINEMENT_MS, VERIFICATION_REFINEMENT_FRAMES, withFaceTimeout, type CaptureSample } from "../src/lib/face/face-capture";
+import { averageEmbedding, evaluateCapture, captureComplete, matchesCapture, passiveEvidence, readAttempts, recordFailure, LOCKOUT_MS, captureProgress, verificationBudgetExpired, VERIFICATION_REFINEMENT_MS, VERIFICATION_REFINEMENT_FRAMES, withFaceTimeout, PAD_ENFORCED, type CaptureSample } from "../src/lib/face/face-capture";
 
-const real = [0.05, 0.9, 0.05], fake = [0.05, 0.1, 0.85];
-const samples = (embedding: number[], count = 8, pad?: number[]): CaptureSample[] =>
-  Array.from({ length: count }, (_, i) => ({ embedding, blinking: false, pad, capturedAt: i * 300 }));
+const samples = (embedding: number[], count = 8, real?: number): CaptureSample[] =>
+  Array.from({ length: count }, () => ({ embedding, blinking: false, real }));
 
 describe("face capture rules", () => {
   it("requires eight samples and two seconds, with no required blink or head turn", () => {
@@ -23,24 +22,41 @@ describe("face capture rules", () => {
     const alternating = Array.from({ length: 8 }, (_, i) => ({ embedding: i % 2 ? [1, 0] : [0, 1], blinking: false }));
     expect(matchesCapture(alternating, [1, 0], 0.6)).toBe(false);
   });
-  it("needs enough frames scored as real", () => {
-    expect(passiveEvidence(samples([1, 0], 8, real)).positive).toBe(true);
-    expect(passiveEvidence(samples([1, 0], 8, fake)).positive).toBe(false);
+  it("accepts passive anti-spoof evidence with no blink and reports negative model output", () => {
+    expect(passiveEvidence(samples([1, 0], 8, 0.8)).positive).toBe(true);
+    expect(passiveEvidence(samples([1, 0], 8, 0.2)).suspicious).toBe(true);
     expect(passiveEvidence(samples([1, 0])).positive).toBe(false);
-    expect(passiveEvidence(samples([1, 0], 7, real)).positive).toBe(false);
-    expect(passiveEvidence([...samples([1, 0], 7, real), ...samples([1, 0], 3, fake)]).positive).toBe(false);
+    expect(passiveEvidence(samples([1, 0], 3, 0.9)).positive).toBe(false);
+    expect(passiveEvidence(samples([1, 0], 8, 0.55)).positive).toBe(false);
+    expect(passiveEvidence(samples([1, 0], 8, 0.62)).positive).toBe(true);
+    const negative = [...samples([1, 0], 7, 0.8), ...samples([1, 0], 1, 0.2)];
+    expect(passiveEvidence(negative).positive).toBe(false);
+    expect(passiveEvidence(samples([1, 0]).map(sample => ({ ...sample, blinking: true }))).positive).toBe(false);
   });
-  it("requires liveness and identity together", () => {
-    expect(evaluateCapture(samples([1, 0], 8, real), [1, 0])).toBe("ready");
-    expect(evaluateCapture(samples([1, 0], 8, real), [0, 1])).toBe("identity");
-    expect(evaluateCapture(samples([1, 0], 8, fake), [1, 0])).toBe("liveness");
-    const mixed = samples([1, 0], 8, real).map((x, i) => ({ ...x, embedding: i % 2 ? [1, 0] : [0, 1] }));
-    expect(evaluateCapture(mixed)).toBe("quality");
-    expect(verificationBudgetExpired(1_000, 1_000 + VERIFICATION_REFINEMENT_MS, 0)).toBe(true);
-    expect(verificationBudgetExpired(1_000, 1_001, VERIFICATION_REFINEMENT_FRAMES)).toBe(true);
-    expect(captureProgress(16, 3_450)).toBe(100);
+  it("waits for a complete consistent live capture instead of rejecting a single poor frame", () => {
+    const window = samples([1, 0], 12, 0.8).map((sample, i) => ({ ...sample, capturedAt: i * 230 }));
+    expect(evaluateCapture(window.slice(0, 8))).toBe("collecting");
+    expect(evaluateCapture(window)).toBe("ready");
+    expect(evaluateCapture(window, [0, 1])).toBe("identity");
+    const weak = window.map(sample => ({ ...sample, real: 0.2 }));
+    expect(evaluateCapture(weak)).toBe("liveness");
+    expect(evaluateCapture(window.map(sample => ({ ...sample, real: undefined })))).toBe("liveness");
+    const inconsistent = window.map((sample, i) => ({ ...sample, embedding: i % 2 ? [1, 0] : [0, 1] }));
+    expect(evaluateCapture(inconsistent)).toBe("quality");
+    expect(evaluateCapture([...weak.slice(0, 1), ...window.slice(1)])).toBe("liveness");
+    expect(evaluateCapture(window.slice(1))).toBe("ready");
   });
-  it("times out stalled scanner operations and passes through resolved results", async () => {
+  it("keeps the current UI diagnostics and enforces the restored model", () => {
+    expect(PAD_ENFORCED).toBe(true);
+    const evidence = passiveEvidence(samples([1, 0], 8, 0.8));
+    expect(evidence.realFrames).toBe(8);
+    expect(evidence.scoreCount).toBe(8);
+    expect(evidence.average).toBe(evidence.antispoof);
+    expect(captureProgress(16, 3450)).toBe(100);
+    expect(verificationBudgetExpired(1000, 1000 + VERIFICATION_REFINEMENT_MS, 0)).toBe(true);
+    expect(verificationBudgetExpired(1000, 1001, VERIFICATION_REFINEMENT_FRAMES)).toBe(true);
+  });
+  it("bounds a stalled model call", async () => {
     expect(await withFaceTimeout(Promise.resolve("ready"), 100)).toBe("ready");
     await expect(withFaceTimeout(new Promise<never>(() => {}), 10)).rejects.toThrow("Face scanner timed out.");
   });
@@ -56,3 +72,4 @@ describe("face capture rules", () => {
     expect(readAttempts("invalid", 0)).toEqual({ failures: 0, until: 0 });
   });
 });
+

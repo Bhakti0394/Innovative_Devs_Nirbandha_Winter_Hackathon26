@@ -252,7 +252,7 @@ export function useFaceScan({ mode, fullName, accountId, onDone, onExhausted }: 
             setPhase("positioning");
           } else if (frame.embedding && Date.now() - lastSampleAt >= CAPTURE_INTERVAL_MS) {
             lastSampleAt = Date.now();
-            samples.push({ embedding: frame.embedding, blinking: frame.blinking, pad: frame.pad, capturedAt: lastSampleAt });
+            samples.push({ embedding: frame.embedding, blinking: frame.blinking, real: frame.real, capturedAt: lastSampleAt });
             if (samples.length > CAPTURE_WINDOW_LIMIT) samples.shift();
             const evaluation = evaluateCapture(samples, expected);
             lastEvaluation = evaluation;
@@ -263,7 +263,7 @@ export function useFaceScan({ mode, fullName, accountId, onDone, onExhausted }: 
             const mean = averageEmbedding(samples);
             const reference = expected ?? template?.embedding;
             setDebug({ face: true, brightness: frame.brightness ?? null, sharpness: frame.sharpness ?? null, meanSimilarity: mean && reference ? cosineSimilarity(mean, reference) : null, frames: samples.length, quality: progress, elapsedMs: elapsed, inferenceMs: lastSampleAt - lastInferenceAt,
-              pad: frame.pad?.[1] ?? null, padAverage: evidence.average, padCount: evidence.scoreCount, padRealFrames: evidence.realFrames, similarity: expected ? cosineSimilarity(frame.embedding, expected) : template ? cosineSimilarity(frame.embedding, template.embedding) : null });
+              pad: frame.real ?? null, padAverage: evidence.average, padCount: evidence.scoreCount, padRealFrames: evidence.realFrames, similarity: expected ? cosineSimilarity(frame.embedding, expected) : template ? cosineSimilarity(frame.embedding, template.embedding) : null });
             if (evaluation === "ready") {
               refining.current = false;
               return samples;
@@ -299,15 +299,21 @@ export function useFaceScan({ mode, fullName, accountId, onDone, onExhausted }: 
       }
 
       stage = "capture";
-      const first = await capture("Look toward the camera whenever you're ready.", mode === "sign-in" ? template!.embedding : undefined);
+      const first = await capture("Look toward the camera whenever you're ready.");
       if (!first || !current()) return;
       let embedding = averageEmbedding(first);
       if (!embedding) { mismatch(); return; }
       setPhase("checking");
       setMessage("Live face verified. Checking identity.");
       if (mode === "sign-in") {
-        // The same rolling window must satisfy both identity and liveness.
-        if (!matchesCapture(first, template!.embedding)) { mismatch(); return; }
+        // Restore the earlier independent retry for marginal identity captures.
+        // Both windows must independently pass passive liveness and the same identity threshold.
+        if (!matchesCapture(first, template!.embedding)) {
+          if (cosineSimilarity(embedding, template!.embedding) < FACE_MATCH_THRESHOLD - 0.08) { mismatch(); return; }
+          const retry = await capture("Checking your face again. Stay comfortable.", template!.embedding);
+          if (!retry || !current()) return;
+          if (!matchesCapture(retry, template!.embedding)) { mismatch(); return; }
+        }
       } else {
         if (mode === "sign-up" && template?.deviceKey) {
           const existing = cosineSimilarity(embedding, template.embedding) >= FACE_MATCH_THRESHOLD;
@@ -389,3 +395,4 @@ export function useFaceScan({ mode, fullName, accountId, onDone, onExhausted }: 
   return { videoRef, phase, message, failures, active, landmarks, debug, start, stop, moreTime,
     busy: ["starting", "positioning", "capturing", "checking", "saving", "success"].includes(phase) && running.current };
 }
+
