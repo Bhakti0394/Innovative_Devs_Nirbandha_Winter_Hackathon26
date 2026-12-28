@@ -678,20 +678,18 @@ export function useEyeTracking({
         if (!isMounted) return;
 
         setStatus("loading_model");
+        // Cold WASM/model downloads can exceed 20 seconds on mobile networks.
+        let modelTimeout: ReturnType<typeof setTimeout> | undefined;
         const landmarker = await Promise.race([
           getFaceLandmarker(),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () =>
-                reject(
-                  new Error(
-                    "Face Landmarker model initialization timed out. Please check network connection.",
-                  ),
-                ),
-              20000,
-            ),
-          ),
-        ]);
+          new Promise<never>((_, reject) => {
+            modelTimeout = setTimeout(() => reject(new Error(
+              "Eye tracking model could not load within 90 seconds. Retry on a stable connection."
+            )), 90000);
+          }),
+        ]).finally(() => {
+          if (modelTimeout !== undefined) clearTimeout(modelTimeout);
+        });
 
         if (!isMounted) return;
 
