@@ -171,7 +171,7 @@ function LoginPage() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [method, setMethod] = useState<"face" | "email">(initialRole === "employer" ? "email" : "face");
   const [faceNotice, setFaceNotice] = useState("");
-  const [faceDialog, setFaceDialog] = useState<"registered" | "not-enrolled" | null>(null);
+  const [faceDialog, setFaceDialog] = useState<"registered" | "email-registered" | "not-enrolled" | null>(null);
   const faceDialogRef = useRef<HTMLDialogElement>(null);
   const showMissingFaceEnrollment = useCallback(() => setFaceDialog("not-enrolled"), []);
 
@@ -184,11 +184,11 @@ function LoginPage() {
     } else if (faceDialog === null && dialog.open) {
       dialog.close();
       const frame = window.requestAnimationFrame(() => {
-        document.querySelector<HTMLButtonElement>("[data-face-card] .face-scan-btn")?.focus();
+        if (method === "face") document.querySelector<HTMLButtonElement>("[data-face-card] .face-scan-btn")?.focus();
       });
       return () => window.cancelAnimationFrame(frame);
     }
-  }, [faceDialog]);
+  }, [faceDialog, method]);
 
   // Keep role and mode in sync with the URL search params.
   useEffect(() => {
@@ -267,8 +267,7 @@ function LoginPage() {
 
       if (mode === "register") {
         setPassword("");
-        setMode("login");
-        setSuccessMsg("Account created successfully. Please sign in with your email and password.");
+        setFaceDialog("email-registered");
         return;
       }
       if (redirect && isSafeReturnTo(redirect)) {
@@ -426,6 +425,15 @@ function LoginPage() {
     setMode(next);
     setError("");
     setSuccessMsg("");
+  };
+
+  const confirmEmailSignup = () => {
+    setFaceDialog(null);
+    setMethod("email");
+    setPassword("");
+    switchMode("login");
+    setSuccessMsg("Account created successfully. Please sign in with your email and password.");
+    window.requestAnimationFrame(() => document.getElementById("password")?.focus());
   };
 
   const confirmFaceSignup = () => {
@@ -715,19 +723,22 @@ function LoginPage() {
         className="fixed inset-0 m-auto max-h-[90dvh] w-[92vw] max-w-md overflow-y-auto rounded-3xl border border-[#65c6ac] bg-[#082b2c] p-6 text-[#f5fffc] shadow-[0_0_45px_#28ddba33] backdrop:bg-black/80 sm:p-8"
         onCancel={(event) => {
           event.preventDefault();
-          if (faceDialog === "registered") confirmFaceSignup();
+          if (faceDialog === "email-registered") confirmEmailSignup();
+          else if (faceDialog === "registered") confirmFaceSignup();
           else setFaceDialog(null);
         }}
       >
         <div className="flex flex-col gap-5">
           <div className="mx-auto grid size-16 place-items-center rounded-full border border-[#75e7c4] bg-[#104a42] text-[#a5fbd7]" aria-hidden="true">
-            {faceDialog === "registered" ? <CheckCircle2 className="size-9" /> : <ShieldAlert className="size-9" />}
+            {faceDialog !== "not-enrolled" ? <CheckCircle2 className="size-9" /> : <ShieldAlert className="size-9" />}
           </div>
           <h2 id="face-flow-dialog-title" className="text-center text-2xl font-bold">
-            {faceDialog === "registered" ? "Account created successfully!" : "Set up Face unlock first"}
+            {faceDialog !== "not-enrolled" ? "Account created successfully!" : "Set up Face unlock first"}
           </h2>
           <p id="face-flow-dialog-description" className="text-center text-base leading-relaxed text-[#d5eee8]">
-            {faceDialog === "registered"
+            {faceDialog === "email-registered"
+              ? "Your account has been created. Select OK, then sign in with your email and password."
+              : faceDialog === "registered"
               ? "Your face is registered on this device. Select OK, then use your face again to sign in."
               : "No Face unlock is registered on this device. If you are new to Nirbandha, create an account and register your face first. Already have an account? Sign in with email to set up Face unlock on this device."}
           </p>
@@ -735,7 +746,8 @@ function LoginPage() {
             data-face-dialog-confirm
             type="button"
             onClick={() => {
-              if (faceDialog === "registered") confirmFaceSignup();
+              if (faceDialog === "email-registered") confirmEmailSignup();
+          else if (faceDialog === "registered") confirmFaceSignup();
               else {
                 setFaceDialog(null);
                 setRole("candidate");
@@ -745,7 +757,7 @@ function LoginPage() {
             }}
             className="min-h-12 w-full rounded-full bg-gradient-to-r from-[#36e1c4] to-[#d5f99a] px-4 py-3 text-base font-bold text-[#052b27] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d5f99a]"
           >
-            {faceDialog === "registered" ? "OK, sign in" : "OK, sign up"}
+            {faceDialog !== "not-enrolled" ? "OK, sign in" : "OK, sign up"}
           </button>
           {faceDialog === "not-enrolled" && (
             <button
